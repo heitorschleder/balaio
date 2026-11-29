@@ -117,6 +117,10 @@ public class PaymentService {
             if (attempt.status() == AttemptStatus.SUBMITTED && order.status() == OrderStatus.CANCELLED) {
                 throw cancelled(order);
             }
+            if (attempt.status() == AttemptStatus.SUBMITTED) {
+                // Sent again now: the reconciler must not give it up while this request is in flight.
+                attempts.touch(attempt.id());
+            }
             if (attempt.status() == AttemptStatus.FAILED && Reconciler.NO_RESPONSE.equals(attempt.declineReason())
                     && attempt.vintemPaymentId() == null) {
                 // The request never reached vintem (it was down). The buyer retrying the same key gets

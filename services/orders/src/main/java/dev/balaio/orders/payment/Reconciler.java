@@ -108,7 +108,7 @@ public class Reconciler {
         Instant now = clock.instant();
         boolean pastGrace = attempt.createdAt().isBefore(now.minus(AttemptRepository.REQUEST_GRACE));
         if ((orderCancelled && pastGrace) || attempt.createdAt().isBefore(now.minus(ABANDON_AFTER))) {
-            saga.fail(attempt.id(), NO_RESPONSE);
+            saga.fail(attempt.id(), NO_RESPONSE, attempt.updatedAt()); // a resend since the claim wins
         }
     }
 

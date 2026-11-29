@@ -22,7 +22,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -48,6 +50,31 @@ public final class FakeVintem {
     private boolean down;
     private boolean failCaptures;
     private int responsesToDrop;
+    private final List<Gate> gates = new ArrayList<>();
+
+    /** Holds the next request matching a method and path until the test releases it. */
+    public static final class Gate {
+        private final String method;
+        private final String path;
+        private final CountDownLatch arrived = new CountDownLatch(1);
+        private final CountDownLatch released = new CountDownLatch(1);
+
+        private Gate(String method, String path) {
+            this.method = method;
+            this.path = path;
+        }
+
+        /** Waits until the request has reached the fake (it is not processed yet). */
+        public void awaitArrived() throws InterruptedException {
+            if (!arrived.await(10, TimeUnit.SECONDS)) {
+                throw new AssertionError(method + " " + path + " never arrived");
+            }
+        }
+
+        public void release() {
+            released.countDown();
+        }
+    }
 
     public FakeVintem() {
         try {
@@ -69,6 +96,8 @@ public final class FakeVintem {
         idempotency.clear();
         refunds.clear();
         created = captures = voids = responsesToDrop = 0;
+        gates.forEach(Gate::release);
+        gates.clear();
         down = failCaptures = false;
     }
 
@@ -84,6 +113,22 @@ public final class FakeVintem {
     /** The next {@code n} requests are processed but the connection closes before the response. */
     public synchronized void dropResponses(int n) {
         this.responsesToDrop = n;
+    }
+
+    public synchronized Gate pause(String method, String path) {
+        Gate gate = new Gate(method, path);
+        gates.add(gate);
+        return gate;
+    }
+
+    private synchronized Gate takeGate(HttpExchange exchange) {
+        for (Gate gate : gates) {
+            if (gate.method.equals(exchange.getRequestMethod()) && gate.path.equals(exchange.getRequestURI().getPath())) {
+                gates.remove(gate);
+                return gate;
+            }
+        }
+        return null;
     }
 
     public synchronized int createdPayments() {
@@ -121,6 +166,15 @@ public final class FakeVintem {
     private void handle(HttpExchange exchange) throws IOException {
         try (exchange) {
             byte[] body = exchange.getRequestBody().readAllBytes();
+            Gate gate = takeGate(exchange);
+            if (gate != null) {
+                gate.arrived.countDown();
+                try {
+                    gate.released.await(10, TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
             Reply reply;
             boolean drop;
             synchronized (this) {

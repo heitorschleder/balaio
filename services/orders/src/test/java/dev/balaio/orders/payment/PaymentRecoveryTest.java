@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.balaio.orders.IntegrationTestBase;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -161,5 +163,34 @@ class PaymentRecoveryTest extends IntegrationTestBase {
         makeChecksDue();
         reconciler.runOnce();
         assertThat(VINTEM.refunds()).containsExactly(VINTEM.all().getFirst().id() + ":4590");
+    }
+
+    @Test
+    void resendDuringAbandonWins() throws Exception {
+        UUID orderId = order(4590, 1);
+        VINTEM.down(true);
+        assertThat(pay(orderId, "k1", card(APPROVED)).getStatusCode().value()).isEqualTo(503);
+        VINTEM.down(false);
+        jdbc.sql("UPDATE payment_attempt SET created_at = now() - interval '3 minutes' WHERE order_id = :o")
+                .param("o", orderId).update();
+        makeChecksDue();
+        var search = VINTEM.pause("GET", "/payments");
+        var create = VINTEM.pause("POST", "/payments/card");
+
+        // The reconciler claims the attempt and searches vintem's list: nothing there yet.
+        var pass = CompletableFuture.runAsync(reconciler::runOnce);
+        search.awaitArrived();
+        // Meanwhile the buyer resends the same key; the create is on its way to vintem.
+        var resend = CompletableFuture.supplyAsync(() -> pay(orderId, "k1", card(APPROVED)));
+        create.awaitArrived();
+        search.release();
+        pass.get(10, TimeUnit.SECONDS); // would give the attempt up as never sent
+        create.release();
+
+        var response = resend.get(10, TimeUnit.SECONDS);
+        assertThat(response.getStatusCode().value()).isEqualTo(200);
+        assertThat(getOrder(orderId).get("status").asText()).isEqualTo("CONFIRMED");
+        assertThat(VINTEM.createdPayments()).isEqualTo(1);
+        assertThat(VINTEM.voids()).isZero();
     }
 }

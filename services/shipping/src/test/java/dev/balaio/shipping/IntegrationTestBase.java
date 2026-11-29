@@ -89,4 +89,51 @@ public abstract class IntegrationTestBase {
                 .defaultStatusHandler(status -> true, (request, response) -> {})
                 .build();
     }
+
+    @Autowired
+    protected dev.balaio.shipping.shipment.ShipmentCreator creator;
+
+    /** Creates the shipments of a confirmed order directly (no Kafka) and returns their ids, by seller name. */
+    protected List<UUID> shipments(UUID orderId, String... sellerNames) {
+        try {
+            var event = JSON.readValue(orderConfirmed(orderId, sellerNames), dev.balaio.shipping.shipment.OrderConfirmed.class);
+            creator.create(event.validate());
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+        }
+        return jdbc.sql("SELECT id FROM shipment WHERE order_id = :o ORDER BY seller_name").param("o", orderId)
+                .query(UUID.class).list();
+    }
+
+    protected UUID shipment() {
+        return shipments(UUID.randomUUID(), "Casa Aroma (sample)").getFirst();
+    }
+
+    /** Creates a courier through the admin API and returns its API key. */
+    protected String courier(String name) {
+        var created = api().post().uri("/admin/couriers").header("Authorization", "Bearer " + ADMIN_TOKEN)
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON).body(Map.of("name", name))
+                .retrieve().body(com.fasterxml.jackson.databind.JsonNode.class);
+        return created.get("apiKey").asText();
+    }
+
+    protected org.springframework.http.ResponseEntity<com.fasterxml.jackson.databind.JsonNode> act(String key, UUID shipment,
+            String action) {
+        return act(key, shipment, action, null);
+    }
+
+    protected org.springframework.http.ResponseEntity<com.fasterxml.jackson.databind.JsonNode> act(String key, UUID shipment,
+            String action, Object body) {
+        var request = api().post().uri("/courier/shipments/{id}/{action}", shipment, action)
+                .header("Authorization", "Bearer " + key);
+        if (body != null) {
+            request = request.contentType(org.springframework.http.MediaType.APPLICATION_JSON).body(body);
+        }
+        return request.retrieve().toEntity(com.fasterxml.jackson.databind.JsonNode.class);
+    }
+
+    protected List<String> timeline(UUID shipment) {
+        return jdbc.sql("SELECT status FROM shipment_event WHERE shipment_id = :s ORDER BY id").param("s", shipment)
+                .query(String.class).list();
+    }
 }

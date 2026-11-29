@@ -8,6 +8,17 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  kafka:
+    bootstrap-servers: ${ORDERS_KAFKA_BOOTSTRAP:localhost:9092}
+    # The outbox relay holds a transaction while it sends, so a broker that is down must fail fast
+    # (see libs/reliability). Writes keep working meanwhile; messages wait in outbox_message.
+    producer:
+      acks: all
+      properties:
+        enable.idempotence: true
+        max.block.ms: 5000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 10000
   jackson:
     # Money is integer minor units: reject 10.5 and "150" instead of truncating or coercing them.
     deserialization:

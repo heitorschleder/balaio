@@ -56,6 +56,7 @@ them, so the stack works when Vintém cannot reach Balaio.
 
 **Stock lives in the orders database for now.** The inventory item (M3) moves stock and reservations
 into their own service, and the reserve step becomes a remote call with its own idempotency.
+*Update (M3): stock stays in orders; see [ADR 0006](0006-inventory-stays-in-orders.md).*
 
 **One merchant.** Balaio collects every order as a single Vintém merchant. Paying each seller their
 share (split payments) is out of scope.

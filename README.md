@@ -1,21 +1,25 @@
 # Balaio
 
-A multi-seller marketplace sandbox: sellers list products, shoppers search them, and (in later
-items) carts check out through the Vintém payments sandbox and orders ship with live tracking.
+A multi-seller marketplace sandbox: sellers list products, shoppers search them, carts check out
+through the Vintém payments sandbox, and paid orders ship with live tracking.
 Nothing here sells real goods. This repository is a portfolio project.
 
-Status: two services are in place. The catalog has sellers with API keys, products with optimistic
+Status: three services are in place. The catalog has sellers with API keys, products with optimistic
 locking, and Portuguese full-text search with filters and facets on OpenSearch. The orders service
 has carts, checkout with stock reservations, and payment by card or Pix through the Vintém payments
-sandbox, run as a saga that confirms the order or compensates. Shipments, tracking and the apps come
-next.
+sandbox, run as a saga that confirms the order or compensates. Stock has a movement ledger. The
+shipping service turns paid orders into one shipment per seller. Couriers claim, pick up and deliver
+them, and buyers follow them live over a WebSocket. The storefront, the seller dashboard and the
+courier app come next.
 
 ## Architecture
 
 ```
 services/catalog   Spring Boot 3.5, Java 21, Postgres 16, Flyway, OpenSearch 2.19
-services/orders    Spring Boot 3.5, Java 21, Postgres 16, Flyway, Vintém Java SDK
+services/orders    Spring Boot 3.5, Java 21, Postgres 16, Flyway, Vintém Java SDK, Kafka producer (outbox)
+services/shipping  Spring Boot 3.5, Java 21, Postgres 16, Flyway, Kafka consumer (inbox), WebSocket
 libs/vintem-sdk    the Vintém SDK, vendored as source (ADR 0004)
+libs/reliability   spring-outbox-idempotency-starter, vendored as source (ADR 0007)
 ```
 
 ```
@@ -37,6 +41,9 @@ answers 503, and the backlog drains when it comes back.
 - [ADR 0003](docs/adr/0003-search-projection.md): search as a projection fed by an outbox
 - [ADR 0004](docs/adr/0004-vendored-payments-sdk.md): the payments SDK is vendored as source
 - [ADR 0005](docs/adr/0005-order-saga.md): checkout as an orchestrated saga with a reconciler
+- [ADR 0006](docs/adr/0006-inventory-stays-in-orders.md): stock stays in orders, with a movement ledger
+- [ADR 0007](docs/adr/0007-order-events-over-kafka.md): order events over Kafka, through a vendored outbox
+- [ADR 0008](docs/adr/0008-shipments-and-live-tracking.md): shipments, courier claims and live tracking
 
 ### Orders and payment
 
@@ -56,6 +63,23 @@ lost response charges once. Captured or paid → `CONFIRMED`. Declined → pay a
 Unpaid after 15 minutes → `CANCELLED`, stock released, an authorization voided, and a Pix charge paid
 later refunded.
 
+### Shipping and tracking
+
+```
+orders ──(same transaction as CONFIRMED)──▶ outbox_message ──relay──▶ Kafka balaio.orders.v1
+                                                                          │ order.confirmed
+shipping ◀── inbox (drops redeliveries) ◀─────────────────────────────────┘
+   ├── shipping DB: shipments (one per seller), timeline, couriers, GPS points
+   ├── courier ──HTTP (API key)──▶ claim, pick up, positions, deliver
+   └── buyer ◀── GET /tracking/{code} and WebSocket /ws/tracking/{code}
+```
+
+A paid order queues `order.confirmed` in the transaction that confirms it. The vendored outbox relay
+sends the event to Kafka, and shipping creates one shipment per seller with a `BL…` tracking code.
+With Kafka down, payment still works and the event waits in the outbox. Couriers claim shipments (one
+winner per package), pick them up, send GPS points and deliver. Buyers see the status, the city and
+the live position, never the street, over HTTP or a WebSocket that pushes each change after it commits.
+
 A study guide in Portuguese explains each part: [docs/how-it-works.pt-BR.md](docs/how-it-works.pt-BR.md).
 
 ## Run locally
@@ -74,11 +98,11 @@ docker compose up --build -d          # payments on localhost:8411
 docker compose up --build
 ```
 
-The catalog listens on `localhost:8420` (`CATALOG_PORT`) and the orders service on `localhost:8421`
-(`ORDERS_PORT`). Orders reaches Vintém at `http://host.docker.internal:8411` with Vintém's sample
+The catalog listens on `localhost:8420` (`CATALOG_PORT`), the orders service on `localhost:8421`
+(`ORDERS_PORT`) and the shipping service on `localhost:8422` (`SHIPPING_PORT`). Orders reaches Vintém at `http://host.docker.internal:8411` with Vintém's sample
 merchant key; `VINTEM_BASE_URL` and `VINTEM_API_KEY` change them. The sandbox loads a sample
-catalog: three sample sellers and 41 sample products, all labeled "(sample)". OpenSearch is not
-published to the host.
+catalog: three sample sellers and 41 sample products, all labeled "(sample)", and one sample courier.
+OpenSearch and Kafka are not published to the host.
 
 | Sample seller | API key |
 |---|---|
@@ -86,7 +110,11 @@ published to the host.
 | Oficina Norte (sample) | `bk_test_SampleOficinaNorteSandbox0000002` |
 | Fio & Trama (sample) | `bk_test_SampleFioETramaSandbox0000000003` |
 
-The operator token is `sandbox-admin-token`, for both services. These are sandbox values for a local
+| Sample courier | API key |
+|---|---|
+| João Entregador (sample) | `ck_test_SampleCourierJoaoSandbox00000001` |
+
+The operator token is `sandbox-admin-token`, for all three services. These are sandbox values for a local
 stack only. Every sample product has sample stock; the first coffee (`…b200-000000000001`) has 2 units.
 
 ### Walkthrough
@@ -137,7 +165,9 @@ CART=$(curl -s -X POST localhost:8421/carts | jq -r .id)
 curl -s -X PUT localhost:8421/carts/$CART/items/00000000-0000-4000-b200-000000000002 \
   -H 'Content-Type: application/json' -d '{"quantity": 2}'
 ORDER=$(curl -s -X POST localhost:8421/carts/$CART/checkout -H 'Content-Type: application/json' \
-  -d '{"buyer": {"name": "Ana Lima", "email": "ana@example.com"}}' | jq -r .id)
+  -d '{"buyer": {"name": "Ana Lima", "email": "ana@example.com"},
+       "shippingAddress": {"street": "Rua das Flores", "number": "120", "district": "Centro",
+                           "city": "Curitiba", "state": "PR", "postalCode": "80010-000"}}' | jq -r .id)
 # 201, status AWAITING_PAYMENT, totalMinor 4980. Checking out again returns the same order (200).
 ```
 
@@ -178,12 +208,50 @@ VINTEM_WEBHOOK_SECRET=whsec_... docker compose up -d orders
 
 Stop Vintém's `payments` container and pay: the answer is `503 payment-unavailable` with
 `Retry-After`, the stock stays reserved, and the same request after Vintém is back confirms the order
-with one charge. Set stock as the operator:
+with one charge.
+
+### Ship and track it
+
+Within a second of payment, the order has one shipment per seller:
 
 ```bash
-curl -s -X PUT localhost:8421/admin/stock/00000000-0000-4000-b200-000000000001 \
-  -H 'Authorization: Bearer sandbox-admin-token' -H 'Content-Type: application/json' -d '{"available": 10}'
+curl -s localhost:8422/orders/$ORDER/shipments
+# [{"trackingCode": "BLKXURZSEVBK", "sellerName": "Casa Aroma (sample)", "status": "READY_FOR_PICKUP"}]
+CODE=$(curl -s localhost:8422/orders/$ORDER/shipments | jq -r '.[0].trackingCode')
 ```
+
+Follow it live with any WebSocket client, for example `websocat ws://localhost:8422/ws/tracking/$CODE`.
+The first message is a snapshot, then every change arrives as it happens. Act as the sample courier in
+another terminal:
+
+```bash
+K='Authorization: Bearer ck_test_SampleCourierJoaoSandbox00000001'
+ID=$(curl -s -H "$K" localhost:8422/courier/shipments/available | jq -r ".[] | select(.trackingCode == \"$CODE\") | .id")
+curl -s -X POST -H "$K" localhost:8422/courier/shipments/$ID/claim     # ASSIGNED; a second courier gets 409
+curl -s -X POST -H "$K" localhost:8422/courier/shipments/$ID/pickup    # PICKED_UP
+curl -s -X POST -H "$K" -H 'Content-Type: application/json' localhost:8422/courier/shipments/$ID/positions \
+  -d "{\"positions\": [{\"lat\": -25.4284, \"lng\": -49.2733, \"recordedAt\": \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}]}"
+curl -s localhost:8422/tracking/$CODE                                  # status, city, live position; no street
+curl -s -X POST -H "$K" localhost:8422/courier/shipments/$ID/deliver   # DELIVERED; the socket closes
+```
+
+Run `docker compose stop kafka` and pay another order: it is `CONFIRMED`, and its event waits in the
+orders outbox. After `docker compose start kafka`, its shipments appear within seconds.
+
+### Stock
+
+Receive or write off units with an adjustment. Adjustments add to what checkouts left, so they never
+overwrite reserved units. The same `Idempotency-Key` applies once:
+
+```bash
+P=00000000-0000-4000-b200-000000000001; A='Authorization: Bearer sandbox-admin-token'
+curl -s -X POST localhost:8421/admin/stock/$P/adjustments -H "$A" -H 'Idempotency-Key: restock-1' \
+  -H 'Content-Type: application/json' -d '{"delta": 10, "reason": "received from supplier"}'
+curl -s localhost:8421/admin/stock/$P -H "$A"   # available, reserved, sold and the latest movements
+```
+
+A write-off larger than the available units answers `409 insufficient-stock`. `PUT /admin/stock/{id}`
+with `{"available": n}` sets the count outright, for a first load or a recount.
 
 ### API
 
@@ -210,12 +278,31 @@ accounts yet).
 | `GET /carts/{id}` | Items with current catalog prices; a product no longer for sale shows `available: false` |
 | `PUT /carts/{id}/items/{productId}` | `{"quantity": 1..10}` sets the quantity; up to 30 products |
 | `DELETE /carts/{id}/items/{productId}` | |
-| `POST /carts/{id}/checkout` | `{"buyer": {"name", "email"}}`; `409 out-of-stock` names what is short and reserves nothing |
-| `GET /orders/{id}` | Status, lines at checkout prices, current payment, `expiresAt` while unpaid |
+| `POST /carts/{id}/checkout` | `{"buyer": {"name", "email"}, "shippingAddress": {"recipient"?, "street", "number", "complement"?, "district", "city", "state" (UF), "postalCode" (CEP)}}`; `409 out-of-stock` names what is short and reserves nothing |
+| `GET /orders/{id}` | Status, shipping address, lines at checkout prices, current payment, `expiresAt` while unpaid |
 | `POST /orders/{id}/payments` | Needs `Idempotency-Key`. `{"method": "PIX"}` or `{"method": "CARD", "card": {...}}`. 200 paid, 202 pending, 402 declined, 409 when the order or this payment ended unpaid, 503 retry with the same key |
 | `POST /orders/{id}/cancel` | Unpaid orders; `409` while a card payment is in progress |
 | `POST /webhooks/vintem` | Vintém payment events; 404 unless `VINTEM_WEBHOOK_SECRET` is set |
-| `PUT /admin/stock/{productId}` | Operator: `{"available": n}` |
+| `PUT /admin/stock/{productId}` | Operator: `{"available": n}` (first load or recount) |
+| `POST /admin/stock/{productId}/adjustments` | Operator, needs `Idempotency-Key`: `{"delta": ±n, "reason"}`; `409 insufficient-stock` |
+| `GET /admin/stock/{productId}` | Operator: available, reserved, sold, latest 50 movements |
+
+Shipping (`:8422`). Tracking codes and order ids are capabilities, like cart ids.
+
+| Method and path | Who | What |
+|---|---|---|
+| `GET /orders/{orderId}/shipments` | anyone | Tracking code, seller and status per package; empty until the event arrives |
+| `GET /tracking/{code}` | anyone | Status, timeline, items, destination city and state, position while on the way |
+| `WS /ws/tracking/{code}` | anyone | `snapshot`, then `status` and `position` messages; closes `1000` when finished, `4404` for an unknown code |
+| `GET /courier/shipments/available` | courier | Packages waiting for a courier, oldest first (`limit` 1 to 100) |
+| `GET /courier/shipments` | courier | My assigned and picked-up packages, with the full address |
+| `GET /courier/shipments/{id}` | courier | One of mine |
+| `POST /courier/shipments/{id}/claim` | courier | `409 shipment-taken` if another courier won |
+| `POST /courier/shipments/{id}/release` | courier | Give it back before pickup |
+| `POST /courier/shipments/{id}/pickup` / `deliver` | courier | Repeating a step returns the current state |
+| `POST /courier/shipments/{id}/fail` | courier | `{"reason": "RECIPIENT_ABSENT" \| "ADDRESS_NOT_FOUND" \| "REFUSED" \| "DAMAGED"}` |
+| `POST /courier/shipments/{id}/positions` | courier | `{"positions": [{"lat", "lng", "recordedAt", "accuracyM"?}]}`, 1 to 100, only after pickup; resends are deduplicated |
+| `POST /admin/couriers` | operator | `{"name"}`; the key is shown once |
 
 Errors are RFC 7807 `application/problem+json` with `type` `https://balaio.dev/problems/<slug>`.
 Prices are integer cents (`priceMinor`) in BRL.
@@ -226,7 +313,7 @@ Prices are integer cents (`priceMinor`) in BRL.
 ./gradlew build
 ```
 
-Integration tests start Postgres 16 and OpenSearch 2.19 with Testcontainers, so Docker must be running.
+Integration tests start Postgres 16, OpenSearch 2.19 and Kafka 3.9 with Testcontainers, so Docker must be running.
 The orders tests run against in-memory fakes of the catalog and of Vintém that can fail on purpose
 (down, lost responses, failing captures).
 They cover tenancy (a seller cannot read or edit another seller's product), parallel edits with the
@@ -235,6 +322,10 @@ versions arriving after newer ones, OpenSearch being unreachable, and an index r
 For orders: ten parallel checkouts for three units (three win, stock ends at zero), a double click on
 pay (one charge, one capture), a lost authorization response found again by the reconciler, a failed
 capture retried, a Pix charge paid after cancellation and refunded, and duplicate or forged webhooks.
+Stock: the ledger of an order's life, replayed and refused adjustments, and one `order.confirmed` per
+paid order on a real Kafka. For shipping: redelivered and malformed events, eight couriers claiming
+one package (one wins), resent and out-of-order GPS batches, the public view hiding the address, and
+the WebSocket feed from snapshot to the close after delivery.
 
 ## Decisions
 

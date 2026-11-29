@@ -13,5 +13,5 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v4
-      # Integration tests start Postgres and OpenSearch with Testcontainers (Docker is available on the runner).
+      # Integration tests start Postgres, OpenSearch and Kafka with Testcontainers (Docker is available on the runner).
       - run: ./gradlew build

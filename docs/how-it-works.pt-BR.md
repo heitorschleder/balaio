@@ -4,8 +4,9 @@ Guia de estudo: o que cada parte faz, por que foi feita assim e o que perguntari
 
 ## Visão geral
 
-O Balaio é um marketplace com vários vendedores. Este primeiro serviço, o `catalog`, guarda vendedores
-e produtos no Postgres e oferece busca no OpenSearch. O Postgres é a fonte da verdade. O OpenSearch é
+O Balaio é um marketplace com vários vendedores, com três serviços. O `catalog` guarda vendedores e
+produtos. O `orders` cuida de carrinho, checkout, estoque e pagamento. O `shipping` cuida das entregas e
+do rastreio. O `catalog` guarda vendedores e produtos no Postgres e oferece busca no OpenSearch. O Postgres é a fonte da verdade. O OpenSearch é
 uma projeção, que dá para reconstruir a qualquer momento a partir do banco.
 
 ## Vendedores e chaves de API
@@ -163,4 +164,96 @@ que o `claimDue` compara. O relógio da JVM e o do container podiam divergir alg
 - Como não vender a mesma última unidade duas vezes? `UPDATE` condicional numa linha só, na
   transação do pedido.
 - Por que orquestração e não eventos? O fluxo cabe num serviço, o Vintém fala HTTP, e ainda não há
-  outro consumidor. Kafka entra quando estoque e entregas virarem serviços próprios.
+  outro consumidor. O Kafka entrou com as entregas (veja abaixo), para levar o pedido pago ao
+  `shipping`.
+
+## Estoque: livro de movimentos e ajustes
+
+O estoque continua no banco do `orders` (ADR 0006). Separar num serviço próprio tiraria a reserva da
+transação do pedido e criaria uma segunda saga, com um TTL do lado do estoque que nunca pode vencer
+antes da janela de pagamento. Isso resolveria um problema de escala que o Balaio não tem.
+
+**Livro de movimentos.** Toda mudança em `stock.available` grava uma linha em `stock_movement`, na
+mesma transação: `SET`, `ADJUSTED`, `RESERVED`, `RELEASED` ou `SOLD`. Cada linha guarda o delta, o
+saldo depois da mudança e o pedido ou o motivo do operador. A venda tira unidades reservadas sem mudar
+o disponível, por isso `SOLD` tem delta 0. `GET /admin/stock/{produto}` mostra disponível, reservado,
+vendido e os últimos 50 movimentos. É ali que se responde "por que tem 7?".
+
+**Ajuste por delta, não valor absoluto.** O `PUT` com um número absoluto disputa com o checkout. O
+operador lê 10, recebe mais 5 e manda `15`. Se um checkout tirou 2 nesse meio-tempo, as 2 unidades
+reservadas somem e o produto pode vender além do que tem. O ajuste
+(`POST /admin/stock/{produto}/adjustments`, `{"delta": 5, "reason": …}`) é um `UPDATE` condicional que
+soma ao que sobrou. Uma baixa maior que o disponível dá `409 insufficient-stock`, e unidades
+reservadas nunca são baixadas. A `Idempotency-Key` passa pelo `Idempotency` do starter copiado em
+`libs/reliability`. A repetição devolve a resposta guardada, com `Idempotent-Replayed: true`. Uma
+requisição recusada faz rollback e deixa a chave livre.
+
+## Do pedido pago à entrega: outbox, Kafka e inbox
+
+Quando a saga confirma o pedido, a mesma transação grava o evento `order.confirmed` em
+`outbox_message` (ADR 0007). O evento e a confirmação existem juntos ou nenhum dos dois existe. O
+relay do starter (`spring-outbox-idempotency-starter`, o satélite S1, copiado como código-fonte pelo
+mesmo motivo do SDK) trava as linhas pendentes com `FOR UPDATE SKIP LOCKED`, manda para o tópico
+`balaio.orders.v1` com a chave = id do pedido e marca como publicado.
+
+- **Kafka fora do ar:** o pagamento e a confirmação funcionam. O evento espera no outbox, com
+  `attempts` e `last_error`, e sai quando o broker volta. No compose, as entregas apareceram uns 7 s
+  depois de religar o Kafka.
+- **Pelo menos uma vez:** se o processo cair depois do ack do Kafka e antes do commit, o evento sai de
+  novo com o mesmo `message-id`. O `shipping` grava esse id no inbox (`inbox_message`) na mesma
+  transação que cria as entregas. Na reentrega, o insert não acontece e nada se repete. A chave única
+  (pedido, vendedor) cobre o mesmo pedido publicado com outro id.
+- **Mensagem envenenada vs. falha passageira:** JSON inválido ou sem endereço nunca vai funcionar,
+  então é registrado no log e pulado. Qualquer outro erro (banco fora, por exemplo) é tentado de novo a
+  cada 2 s, sem limite, e nada se perde.
+
+O payload leva o que a entrega precisa: comprador, endereço e as linhas agrupadas em um pacote por
+vendedor. O `shipping` nunca chama o `orders` de volta.
+
+## Entregas, entregadores e rastreio ao vivo
+
+**Uma entrega por vendedor.** Cada vendedor despacha do seu lugar, então um pedido com dois vendedores
+vira duas entregas. O código de rastreio é `BL` mais 10 caracteres de um alfabeto sem 0/O/1/I (não se
+confundem numa etiqueta). São cerca de 10^15 códigos, impossível de varrer.
+
+**Máquina de estados** (ADR 0008): `READY_FOR_PICKUP → ASSIGNED → PICKED_UP → DELIVERED | DELIVERY_FAILED`.
+Cada passo é um `UPDATE … WHERE status = :de AND courier_id = :eu`, junto com a linha da linha do tempo.
+- Dois entregadores pegando o mesmo pacote: o Postgres serializa os `UPDATE`s na mesma linha. Um
+  atualiza 1 linha e ganha, os outros atualizam 0 e recebem `409 shipment-taken`. O teste dispara 8 ao
+  mesmo tempo.
+- Repetir um passo já feito devolve o estado atual sem gravar nada. O app pode reenviar uma requisição
+  cuja resposta se perdeu.
+- A entrega de outro entregador responde `404`: ninguém vê a rota dos outros.
+
+**GPS.** O app manda lotes de até 100 pontos enquanto o pacote está `PICKED_UP`. A chave é
+`(entrega, recorded_at)`, a hora em que o celular gravou o ponto. Reenviar um lote não duplica nada
+(`ON CONFLICT DO NOTHING`), e um ponto atrasado entra no lugar certo. A posição atual é o ponto mais
+novo gravado, não o último que chegou. Pontos com mais de 1 min no futuro ou mais de 24 h no passado
+são recusados. O horário é truncado em microssegundos, a precisão do Postgres, para o reenvio bater
+com o ponto guardado.
+
+**Privacidade.** O código de rastreio está na etiqueta, então a visão pública mostra só cidade e UF,
+nunca rua, número ou destinatário. A posição só aparece enquanto o pacote está a caminho. Depois da
+entrega, o último ponto seria a porta do comprador.
+
+**WebSocket sem STOMP.** `/ws/tracking/{código}` manda um `snapshot` ao conectar, depois `status` (com a
+visão inteira, então quem perdeu uma mensagem se acerta na seguinte) e `position`. Ao terminar, envia o
+último status e fecha com `1000`. Código desconhecido fecha com `4404`. O envio acontece depois do commit
+(`@TransactionalEventListener(AFTER_COMMIT)`): ninguém vê um estado que sofreu rollback. Cada sessão é
+embrulhada num `ConcurrentWebSocketSessionDecorator` (5 s, 64 KiB), e um cliente lento é desconectado em
+vez de travar a requisição do entregador.
+
+**Limite conhecido:** as conexões ficam na memória da instância. Com mais de uma instância do
+`shipping`, seria preciso um canal de broadcast entre elas, como Redis pub/sub ou um tópico Kafka com
+um grupo de consumidores por instância.
+
+**Perguntas de entrevista que este código responde**
+- Por que não chamar o shipping por HTTP depois do commit? Se o processo cair entre o commit e a
+  chamada, o evento some. O outbox grava o evento na mesma transação.
+- Como garantir que a entrega não seja criada duas vezes? Inbox pelo `message-id`, mais a chave única
+  (pedido, vendedor).
+- Como dois entregadores não pegam o mesmo pacote? `UPDATE` condicional: quem atualizou 1 linha ganhou.
+- O que acontece se o celular mandar pontos fora de ordem? A chave é a hora de gravação, e a posição
+  atual é a maior delas.
+- Como escalar o WebSocket para várias instâncias? Broadcast entre instâncias, e cada uma empurra
+  para as próprias conexões.

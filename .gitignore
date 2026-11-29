@@ -27,3 +27,6 @@ coverage/
 # React Native / Expo
 .expo/
 ios/Pods/
+
+# Local agent workspaces
+.superpowers/

@@ -54,6 +54,19 @@ public abstract class IntegrationTestBase {
         VINTEM.reset();
     }
 
+    protected void stock(java.util.UUID productId, int available) {
+        jdbc.sql("""
+                        INSERT INTO stock (product_id, available) VALUES (:p, :a)
+                        ON CONFLICT (product_id) DO UPDATE SET available = EXCLUDED.available
+                        """)
+                .param("p", productId).param("a", available).update();
+    }
+
+    protected int available(java.util.UUID productId) {
+        return jdbc.sql("SELECT available FROM stock WHERE product_id = :p").param("p", productId)
+                .query(Integer.class).single();
+    }
+
     /** A client for this app that returns 4xx/5xx responses instead of throwing. */
     protected RestClient api() {
         return RestClient.builder()

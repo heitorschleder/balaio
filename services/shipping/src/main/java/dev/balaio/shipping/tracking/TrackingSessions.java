@@ -50,15 +50,23 @@ public class TrackingSessions {
         this.json = json;
     }
 
-    /** Registers a new connection and sends it the current state. Closes it at once if the shipment is finished. */
-    void open(WebSocketSession raw, Shipment shipment) {
+    /**
+     * Registers a new connection, then sends it the shipment as it is now. {@code handshake} is only the
+     * row the handshake looked up: a change may have committed since, and its push would have found no
+     * session. Registering first and reading again afterwards closes that gap. A push may now arrive just
+     * before the snapshot; every message carries {@code updatedAt}, so a client keeps the newest.
+     */
+    void open(WebSocketSession raw, Shipment handshake) {
         var session = new ConcurrentWebSocketSessionDecorator(raw, SEND_TIME_LIMIT_MS, BUFFER_SIZE_LIMIT);
-        raw.getAttributes().put(UUID.class.getName(), shipment.id());
-        if (!shipment.status().finished()) {
-            byShipment.computeIfAbsent(shipment.id(), id -> ConcurrentHashMap.newKeySet()).add(session);
+        UUID id = handshake.id();
+        raw.getAttributes().put(UUID.class.getName(), id);
+        byShipment.computeIfAbsent(id, key -> ConcurrentHashMap.newKeySet()).add(session);
+        Shipment now = shipments.find(id).orElseThrow();
+        if (now.status().finished()) {
+            closed(raw);
         }
-        send(session, Map.of("type", "snapshot", "shipment", views.of(shipment)));
-        if (shipment.status().finished()) {
+        send(session, Map.of("type", "snapshot", "shipment", views.of(now)));
+        if (now.status().finished()) {
             close(session, CloseStatus.NORMAL);
         }
     }

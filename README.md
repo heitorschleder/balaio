@@ -222,12 +222,15 @@ CODE=$(curl -s localhost:8422/orders/$ORDER/shipments | jq -r '.[0].trackingCode
 
 Follow it live with any WebSocket client, for example `websocat ws://localhost:8422/ws/tracking/$CODE`.
 The first message is a snapshot, then every change arrives as it happens. Act as the sample courier in
-another terminal:
+another terminal. The available list shows the seller and the district, not the tracking code: only
+the courier who claims a package gets its code and address. On a fresh stack, the first package from
+that seller is yours:
 
 ```bash
 K='Authorization: Bearer ck_test_SampleCourierJoaoSandbox00000001'
-ID=$(curl -s -H "$K" localhost:8422/courier/shipments/available | jq -r ".[] | select(.trackingCode == \"$CODE\") | .id")
-curl -s -X POST -H "$K" localhost:8422/courier/shipments/$ID/claim     # ASSIGNED; a second courier gets 409
+SELLER=$(curl -s localhost:8422/orders/$ORDER/shipments | jq -r '.[0].sellerName')
+ID=$(curl -s -H "$K" localhost:8422/courier/shipments/available | jq -r --arg s "$SELLER" 'map(select(.sellerName == $s))[0].id')
+curl -s -X POST -H "$K" localhost:8422/courier/shipments/$ID/claim     # ASSIGNED, with trackingCode and address; a second courier gets 409
 curl -s -X POST -H "$K" localhost:8422/courier/shipments/$ID/pickup    # PICKED_UP
 curl -s -X POST -H "$K" -H 'Content-Type: application/json' localhost:8422/courier/shipments/$ID/positions \
   -d "{\"positions\": [{\"lat\": -25.4284, \"lng\": -49.2733, \"recordedAt\": \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}]}"

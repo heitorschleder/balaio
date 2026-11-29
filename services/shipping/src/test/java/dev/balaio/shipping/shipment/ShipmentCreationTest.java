@@ -53,6 +53,9 @@ class ShipmentCreationTest extends IntegrationTestBase {
         publish(UUID.randomUUID().toString(), "order.confirmed", broken.toString(),
                 orderConfirmed(broken, "Casa Aroma (sample)").replace("\"shippingAddress\":{", "\"shippingAddress\":null,\"x\":{"));
         publish(UUID.randomUUID().toString(), "order.confirmed", broken.toString(), "not json");
+        publish(UUID.randomUUID().toString(), "order.confirmed", broken.toString(),
+                orderConfirmed(broken, "Casa Aroma (sample)").replaceAll("\"packages\":\\[.*\\]", "\"packages\":[null]"));
+        publish(UUID.randomUUID().toString(), "order.confirmed", broken.toString(), null);
         UUID valid = UUID.randomUUID();
         publish(UUID.randomUUID().toString(), "order.confirmed", valid.toString(), orderConfirmed(valid, "Casa Aroma (sample)"));
 

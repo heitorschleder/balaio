@@ -122,6 +122,8 @@ class CourierFlowTest extends IntegrationTestBase {
                 .retrieve().body(JsonNode.class);
         assertThat(available.findValuesAsText("id")).contains(shipment.toString());
         assertThat(available.get(0).has("street")).isFalse();
+        // The tracking code follows the package live; only the courier who claims it gets it.
+        assertThat(available.get(0).has("trackingCode")).isFalse();
         assertThat(act(courier("Other"), shipment, "claim").getStatusCode().value()).isEqualTo(200);
     }
 }

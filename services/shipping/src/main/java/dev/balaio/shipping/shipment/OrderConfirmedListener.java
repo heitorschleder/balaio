@@ -54,11 +54,24 @@ class OrderConfirmedListener {
         });
     }
 
+    /**
+     * Anything that goes wrong here is about the payload itself and can never succeed on a retry, so it
+     * becomes a {@link MalformedEventException} and the record is skipped. Database work happens later,
+     * outside this method, so a database outage is still retried.
+     */
     private OrderConfirmed parse(String value) {
+        if (value == null) {
+            throw new MalformedEventException("order.confirmed without a payload");
+        }
         try {
             return json.readValue(value, OrderConfirmed.class).validate();
         } catch (JsonProcessingException e) {
             throw new MalformedEventException("order.confirmed is not valid JSON", e);
+        } catch (MalformedEventException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            // For example a null element in packages or items.
+            throw new MalformedEventException("order.confirmed has an unexpected shape: " + e, e);
         }
     }
 

@@ -25,6 +25,9 @@ about 10^15 values, so codes cannot be enumerated.
 - Repeating a step already done returns the current state and writes nothing, so the app can retry a
   request whose answer it lost.
 - A shipment assigned to another courier answers `404`, so couriers cannot read each other's routes.
+- The list of packages waiting for a courier shows the seller and the destination district, not the
+  street or the tracking code. The code follows the package live, so only the courier who claims it
+  gets it.
 
 **Positions** come from the courier app while the package is `PICKED_UP`, in batches of up to 100. They
 are keyed by the time the device recorded them, `(shipment, recorded_at)`. A resent batch adds nothing,
@@ -45,6 +48,10 @@ Native use the built-in client:
 - `{"type":"position","position":{…}}` when a newer point arrives.
 - After `DELIVERED` or `DELIVERY_FAILED`, the last status message is sent and the socket closes with
   `1000`.
+
+A new connection is registered before the shipment is read for its snapshot. A change that commits
+during the handshake is then either in the snapshot or pushed afterwards, never lost. A push can arrive
+just before the snapshot; every message carries `updatedAt`, so a client keeps the newest.
 
 Pushes happen after commit (`@TransactionalEventListener(AFTER_COMMIT)`), so nobody sees a change that
 rolled back. Each socket is wrapped in a `ConcurrentWebSocketSessionDecorator` (5 s, 64 KiB), so a slow

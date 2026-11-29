@@ -29,9 +29,12 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 class CourierController {
 
-    /** A shipment waiting for a courier: where to collect it is the seller's business, where it goes is a district. */
-    record AvailableShipment(UUID id, String trackingCode, String sellerName, String district, String city, String state,
-            int itemCount, Instant readySince) {}
+    /**
+     * A shipment waiting for a courier: the seller and the destination district. No street and no
+     * tracking code: the code follows the package live, so only the courier who claims it gets it.
+     */
+    record AvailableShipment(UUID id, String sellerName, String district, String city, String state, int itemCount,
+            Instant readySince) {}
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record Address(String recipient, String street, String number, String complement, String district, String city,
@@ -64,7 +67,7 @@ class CourierController {
     @GetMapping("/available")
     List<AvailableShipment> available(@RequestParam(defaultValue = "20") @Min(1) @Max(100) int limit) {
         return shipments.readyForPickup(limit).stream()
-                .map(s -> new AvailableShipment(s.id(), s.trackingCode(), s.sellerName(), s.district(), s.city(), s.state(),
+                .map(s -> new AvailableShipment(s.id(), s.sellerName(), s.district(), s.city(), s.state(),
                         items.of(s).stream().mapToInt(i -> i.quantity()).sum(), s.updatedAt()))
                 .toList();
     }

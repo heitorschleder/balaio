@@ -35,7 +35,7 @@ class SearchIndexerTest extends IntegrationTestBase {
     }
 
     private void drain(SearchIndexer anIndexer) {
-        while (anIndexer.runOnce() > 0) {
+        while (anIndexer.runOnce().claimed() > 0) {
             // keep going until nothing is due
         }
     }
@@ -140,6 +140,51 @@ class SearchIndexerTest extends IntegrationTestBase {
                 .query(Long.class).single();
         assertThat(missing).isZero();
         drain(indexer);
+        assertThat(document(id).at("/_source/status").asText()).isEqualTo("ACTIVE");
+    }
+
+    @Test
+    void backfillIsQueuedEvenIfIndexCreationFails() {
+        var seller = TestSellers.create(api());
+        UUID id = activeProduct(seller, "IDX-6");
+        drain(indexer);
+        assertThat(outboxHas(id)).isFalse();
+        openSearch.delete().uri("/" + SearchIndex.INDEX).retrieve().toBodilessEntity();
+
+        var failingCreate = new OpenSearchClient(openSearchUrl(), json) {
+            @Override
+            public void createIndex(String name, String alias, String definitionJson) {
+                throw new SearchUnavailableException("simulated crash while creating the index", null);
+            }
+        };
+        assertThat(new SearchIndex(failingCreate, outbox).ensure()).isFalse();
+
+        assertThat(outboxHas(id)).as("products are queued before the index exists").isTrue();
+    }
+
+    @Test
+    void searchWithoutTheIndexAnswers503() {
+        openSearch.delete().uri("/" + SearchIndex.INDEX).retrieve().toBodilessEntity();
+
+        var response = api().get().uri("/search?q=bule").retrieve().toEntity(JsonNode.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+        assertThat(response.getBody().get("type").asText()).endsWith("/search-unavailable");
+    }
+
+    @Test
+    void jobRecreatesAnIndexDroppedAtRuntime() {
+        var job = new SearchIndexerJob(index, indexer);
+        job.tick();
+        openSearch.delete().uri("/" + SearchIndex.INDEX).retrieve().toBodilessEntity();
+        var seller = TestSellers.create(api());
+        UUID id = activeProduct(seller, "IDX-7");
+
+        for (int i = 0; i < 3 && outboxHas(id); i++) {
+            job.tick();
+        }
+
+        assertThat(outboxHas(id)).isFalse();
         assertThat(document(id).at("/_source/status").asText()).isEqualTo("ACTIVE");
     }
 }

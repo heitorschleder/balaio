@@ -21,8 +21,10 @@ staff, or a seller and an import job) must not silently overwrite each other.
   without a token the admin API answers 404). The response carries the seller's first API key.
 - **API keys** are `bk_test_` plus 32 random alphanumerics. Only the SHA-256 is stored, plus the last
   four characters. The keys are random and long, so a slow password hash would only add latency
-  (same reasoning as the payments showcase). A filter on `/seller/**` turns
-  `Authorization: Bearer <key>` into the request's seller.
+  (same reasoning as the payments showcase). A Spring MVC interceptor on `/seller/**` turns
+  `Authorization: Bearer <key>` into the request's seller. It uses the same path matching as routing,
+  so encoded or parameterized paths (`/%73eller/…`, `/seller;x=1/…`) cannot reach a seller handler
+  around it, and it runs before the body is read. The operator token is checked the same way on `/admin/**`.
 - **Tenancy:** every seller query filters by `seller_id`. Another seller's product answers
   `404 not-found`, never 403, so ids from other tenants reveal nothing.
 - **Duplicate creates:** the SKU is the natural key, unique per seller and immutable. A second create

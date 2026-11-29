@@ -85,4 +85,20 @@ class SellerApiTest extends IntegrationTestBase {
                 .retrieve().toEntity(JsonNode.class);
         assertThat(ok.getStatusCode()).isEqualTo(HttpStatus.OK);
     }
+
+    @Test
+    void encodedOrParameterizedSellerPathsStillNeedAKey() {
+        for (String path : new String[] {"/%73eller/products", "/seller;x=1/products", "/seller/products/"}) {
+            var response = api().get().uri(java.net.URI.create("http://localhost:" + port + path))
+                    .retrieve().toEntity(JsonNode.class);
+            assertThat(response.getStatusCode()).as(path).isEqualTo(HttpStatus.UNAUTHORIZED);
+        }
+    }
+
+    @Test
+    void adminChecksTheTokenBeforeTheBody() {
+        var response = createSeller(null, "{\"slug\":\"X\"}");
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(response.getHeaders().getFirst("WWW-Authenticate")).isEqualTo("Bearer");
+    }
 }

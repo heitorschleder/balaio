@@ -7,7 +7,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Owns the products index. Queries and writes go through the alias, so a later mapping change can
@@ -37,17 +36,17 @@ public class SearchIndex {
     }
 
     /**
-     * Makes sure the alias exists. When it has to create the index, every product is queued so the
-     * new index fills from Postgres (fresh OpenSearch volume, or an index deleted by hand).
+     * Makes sure the alias exists. When it has to create the index, every product is queued first
+     * (committed on its own) and the index created after, so a crash in between leaves the backfill
+     * queued rather than lost. Queued rows that run before the alias exists just fail and retry.
      *
      * @return false when OpenSearch cannot be reached; the caller tries again later
      */
-    @Transactional
     public boolean ensure() {
         try {
             if (!client.aliasExists(ALIAS)) {
-                client.createIndex(INDEX, ALIAS, definition);
                 int queued = outbox.enqueueAll();
+                client.createIndex(INDEX, ALIAS, definition);
                 log.info("Created search index {} (alias {}); queued {} products for indexing", INDEX, ALIAS, queued);
             }
             return true;

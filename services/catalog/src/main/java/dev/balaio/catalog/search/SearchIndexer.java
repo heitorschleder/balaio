@@ -29,11 +29,14 @@ public class SearchIndexer {
         this.client = client;
     }
 
-    /** Indexes one batch. Returns how many rows it claimed (0 when nothing is due). */
-    public int runOnce() {
+    /** What one batch did: how many rows it claimed (0 when nothing was due) and whether any failed. */
+    public record Batch(int claimed, boolean failed) {}
+
+    /** Indexes one batch. */
+    public Batch runOnce() {
         List<SearchOutbox.Claim> claims = outbox.claim(BATCH_SIZE, LEASE);
         if (claims.isEmpty()) {
-            return 0;
+            return new Batch(0, false);
         }
         Map<UUID, ProductDocument> docs = documents.load(claims.stream().map(SearchOutbox.Claim::productId).toList())
                 .stream().collect(Collectors.toMap(ProductDocument::id, Function.identity()));
@@ -43,7 +46,7 @@ public class SearchIndexer {
         } catch (SearchUnavailableException e) {
             log.warn("Indexing {} products failed, will retry: {}", claims.size(), e.getMessage());
             claims.forEach(claim -> outbox.fail(claim, e.getMessage()));
-            return claims.size();
+            return new Batch(claims.size(), true);
         }
         for (SearchOutbox.Claim claim : claims) {
             String failure = failures.get(claim.productId());
@@ -54,6 +57,6 @@ public class SearchIndexer {
                 outbox.fail(claim, failure);
             }
         }
-        return claims.size();
+        return new Batch(claims.size(), !failures.isEmpty());
     }
 }

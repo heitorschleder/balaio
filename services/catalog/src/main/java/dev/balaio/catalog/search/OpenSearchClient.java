@@ -21,8 +21,8 @@ import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 
 /**
- * The few OpenSearch REST calls the catalog needs, as plain JSON over HTTP. I/O errors and 5xx
- * become {@link SearchUnavailableException}; a 4xx is a bug on our side and surfaces as is.
+ * The few OpenSearch REST calls the catalog needs, as plain JSON over HTTP. I/O errors, 5xx and a
+ * missing index become {@link SearchUnavailableException}; any other 4xx is a bug on our side.
  */
 public class OpenSearchClient {
 
@@ -107,9 +107,16 @@ public class OpenSearchClient {
         return new BulkOutcome(failures);
     }
 
+    /** A missing index (dropped, or not created yet) is an outage too: the indexer recreates it. */
     public JsonNode search(String alias, JsonNode query) {
-        return call(() -> http.post().uri("/{alias}/_search", alias).contentType(MediaType.APPLICATION_JSON)
-                .body(query.toString()).retrieve().body(JsonNode.class));
+        return call(() -> {
+            try {
+                return http.post().uri("/{alias}/_search", alias).contentType(MediaType.APPLICATION_JSON)
+                        .body(query.toString()).retrieve().body(JsonNode.class);
+            } catch (HttpClientErrorException.NotFound e) {
+                throw new SearchUnavailableException("search index " + alias + " does not exist yet", e);
+            }
+        });
     }
 
     private static <T> T call(Supplier<T> request) {

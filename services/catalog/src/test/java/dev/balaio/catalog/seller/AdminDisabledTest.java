@@ -18,4 +18,12 @@ class AdminDisabledTest extends IntegrationTestBase {
                 .retrieve().toBodilessEntity();
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
     }
+
+    @Test
+    void invalidBodiesDoNotRevealTheDisabledApi() {
+        var response = api().post().uri("/admin/sellers").header("Authorization", "Bearer x")
+                .contentType(MediaType.APPLICATION_JSON).body("{\"slug\":\"X\"}")
+                .retrieve().toBodilessEntity();
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
 }

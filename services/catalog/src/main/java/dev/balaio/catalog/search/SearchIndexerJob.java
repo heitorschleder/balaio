@@ -4,7 +4,11 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** Runs the indexer in the background. Disabled with {@code catalog.search.indexer-enabled=false}. */
+/**
+ * Runs the indexer in the background. Disabled with {@code catalog.search.indexer-enabled=false}.
+ * After a failed batch it checks the index again on the next tick, so an index dropped while the
+ * service runs is recreated and backfilled.
+ */
 @Component
 @ConditionalOnProperty(name = "catalog.search.indexer-enabled", havingValue = "true", matchIfMissing = true)
 class SearchIndexerJob {
@@ -23,9 +27,14 @@ class SearchIndexerJob {
         if (!indexReady) {
             indexReady = index.ensure();
         }
-        if (indexReady) {
-            while (indexer.runOnce() == SearchIndexer.BATCH_SIZE) {
-                // a full batch means more may be due; keep going until the backlog is drained
+        while (indexReady) {
+            SearchIndexer.Batch batch = indexer.runOnce();
+            if (batch.failed()) {
+                indexReady = false; // check the index again next tick; failed rows wait for their backoff
+                return;
+            }
+            if (batch.claimed() < SearchIndexer.BATCH_SIZE) {
+                return; // backlog drained
             }
         }
     }

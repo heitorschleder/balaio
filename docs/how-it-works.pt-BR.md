@@ -14,7 +14,9 @@ Um operador cria o vendedor em `POST /admin/sellers`, com um token compartilhado
 chave de API do vendedor uma única vez. O banco guarda só o SHA-256 da chave. A chave tem cerca de 190
 bits aleatórios, então um hash lento (bcrypt) não protege nada a mais e só deixa cada requisição mais lenta.
 
-Um filtro em `/seller/**` troca o cabeçalho `Authorization: Bearer bk_test_...` pelo vendedor. Toda
+Um interceptor do Spring MVC em `/seller/**` troca o cabeçalho `Authorization: Bearer bk_test_...`
+pelo vendedor. Ele usa o mesmo casamento de caminho do roteamento. Um servlet filter olhando a URI
+crua deixaria `/%73eller/products` passar sem chave até o controller, e o interceptor fecha essa porta. Toda
 consulta filtra por `seller_id`. Produto de outro vendedor responde 404, e não 403. Com 403 daria
 para descobrir que o id existe.
 
@@ -67,8 +69,10 @@ O indexador roda a cada 500 ms:
 Produtos de qualquer status vão para o índice, e a busca filtra `status = ACTIVE`. Arquivar é só uma
 atualização. Não há delete no índice, e por isso não é preciso pensar em tombstones.
 
-Se o alias `products` não existe na subida (volume novo, índice apagado à mão), o serviço cria o índice
-e coloca todos os produtos na outbox. O índice se reconstrói sozinho.
+Se o alias `products` não existe (volume novo, índice apagado à mão, na subida ou depois), o serviço
+primeiro coloca todos os produtos na outbox e faz commit, e só então cria o índice. Na ordem inversa, uma
+queda entre os dois passos deixaria um índice vazio que ninguém mais preencheria. Depois de um lote com
+falha, o indexador confere o alias de novo na rodada seguinte.
 
 **Pergunta de entrevista:** e se o OpenSearch cair? As escritas continuam, a página do produto
 continua (ela lê o Postgres), `/search` responde 503 com `Retry-After`, e a fila esvazia quando ele

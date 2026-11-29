@@ -33,6 +33,8 @@ public class Reconciler {
     /** How far back from the attempt the payment list is searched, for clock differences. */
     static final Duration LIST_SLACK = Duration.ofSeconds(60);
     static final int MAX_BACKOFF_SECONDS = 300;
+    /** Reason recorded on a card attempt that never reached vintem; the buyer may retry its key. */
+    static final String NO_RESPONSE = "no_response";
 
     private final AttemptRepository attempts;
     private final OrderRepository orders;
@@ -91,9 +93,12 @@ public class Reconciler {
             payments.runNextAction(attempt.id(), saga.apply(attempt.id(), found.get()), found.get());
             return;
         }
+        // Never give up on a request that may still be on its way to vintem.
+        Instant now = clock.instant();
         boolean orderCancelled = orders.find(attempt.orderId()).orElseThrow().status() == OrderStatus.CANCELLED;
-        if (orderCancelled || attempt.createdAt().isBefore(clock.instant().minus(ABANDON_AFTER))) {
-            saga.fail(attempt.id(), "no_response");
+        boolean pastGrace = attempt.createdAt().isBefore(now.minus(AttemptRepository.REQUEST_GRACE));
+        if ((orderCancelled && pastGrace) || attempt.createdAt().isBefore(now.minus(ABANDON_AFTER))) {
+            saga.fail(attempt.id(), NO_RESPONSE);
         }
     }
 

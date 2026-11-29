@@ -70,6 +70,15 @@ public class OrderSaga {
             }
 
             NextAction next = nextAction(now, order, attemptId);
+            if (attempt.status() == AttemptStatus.FAILED && observed != null) {
+                // Given up locally (no answer in time) but vintem did take the payment after all:
+                // release the hold or return the money.
+                next = switch (observed) {
+                    case AUTHORIZED -> NextAction.VOID;
+                    case SUCCEEDED -> NextAction.REFUND;
+                    default -> next;
+                };
+            }
             attempts.update(attemptId, payment.id(), now,
                     advances && now == AttemptStatus.DECLINED ? payment.declineReason() : attempt.declineReason(),
                     payment.pix() == null ? null : payment.pix().copyPaste(),

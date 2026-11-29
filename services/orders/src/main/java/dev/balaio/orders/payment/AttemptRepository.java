@@ -93,6 +93,16 @@ public class AttemptRepository {
     }
 
     /** Due on the reconciler's next pass. */
+    /** A FAILED attempt whose request never reached vintem is retried by the buyer with the same key. */
+    public void reopen(UUID id) {
+        jdbc.sql("""
+                        UPDATE payment_attempt SET status = 'SUBMITTED', decline_reason = NULL, last_error = NULL,
+                            next_check_at = now() + :grace * interval '1 second', updated_at = now()
+                        WHERE id = :id AND status = 'FAILED' AND vintem_payment_id IS NULL
+                        """)
+                .param("id", id).param("grace", REQUEST_GRACE.toSeconds()).update();
+    }
+
     public void scheduleCheckNow(UUID id) {
         jdbc.sql("UPDATE payment_attempt SET next_check_at = now(), updated_at = now() WHERE id = :id")
                 .param("id", id).update();

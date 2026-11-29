@@ -114,6 +114,11 @@ public class OrdersException extends RuntimeException {
                 "the payments service rejected the payment: " + detail);
     }
 
+    public static OrdersException paymentClosed(String status) {
+        return new OrdersException("payment-closed", HttpStatus.CONFLICT,
+                "this payment ended without paying the order (" + status + "); pay again with a new Idempotency-Key");
+    }
+
     public static OrdersException paymentUnavailable() {
         return new OrdersException("payment-unavailable", HttpStatus.SERVICE_UNAVAILABLE,
                 "the payments service did not answer; retry with the same Idempotency-Key, which cannot charge twice", 5);

@@ -85,10 +85,23 @@ class PaymentRecoveryTest extends IntegrationTestBase {
 
         assertThat(attemptStatus(orderId)).isEqualTo("FAILED");
         assertThat(getOrder(orderId).get("status").asText()).isEqualTo("AWAITING_PAYMENT");
-        // The same key cannot bring the abandoned attempt back to life and charge.
-        assertThat(pay(orderId, "k1", card(APPROVED)).getStatusCode().value()).isEqualTo(422);
-        assertThat(VINTEM.createdPayments()).isZero();
-        assertThat(pay(orderId, "k2", card(APPROVED)).getStatusCode().value()).isEqualTo(200);
+        // The buyer retrying the same key after the outage still gets the order paid, once.
+        var retried = pay(orderId, "k1", card(APPROVED));
+        assertThat(retried.getStatusCode().value()).isEqualTo(200);
+        assertThat(retried.getBody().get("status").asText()).isEqualTo("CONFIRMED");
+        assertThat(VINTEM.createdPayments()).isEqualTo(1);
+    }
+
+    @Test
+    void requestStillInFlightIsNotAbandonedWhenTheOrderExpires() {
+        UUID orderId = order(4590, 1);
+        VINTEM.down(true);
+        pay(orderId, "k1", card(APPROVED));
+        VINTEM.down(false); // vintem is back, but the request has not landed there yet
+        expire(orderId);
+        reconciler.runOnce();
+        assertThat(getOrder(orderId).get("status").asText()).isEqualTo("CANCELLED");
+        assertThat(attemptStatus(orderId)).isEqualTo("SUBMITTED"); // within the request's grace period
     }
 
     @Test

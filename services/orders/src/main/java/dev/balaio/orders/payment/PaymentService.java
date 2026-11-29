@@ -70,9 +70,7 @@ public class PaymentService {
         PaymentMethod method = PaymentMethod.valueOf(request.method());
         PaymentAttempt attempt = tx.execute(status -> startOrResume(orderId, clientKey, method));
         if (attempt.status() == AttemptStatus.FAILED) {
-            // Nothing was charged under this key, and it must stay that way: a late resend could
-            // create a payment no attempt is waiting for.
-            return respond(attempt);
+            return respond(attempt); // vintem refused it; resending would get the same answer
         }
 
         // A known key is sent to vintem again too: vintem replays its first answer, or answers 409 when the
@@ -119,18 +117,19 @@ public class PaymentService {
             if (attempt.status() == AttemptStatus.SUBMITTED && order.status() == OrderStatus.CANCELLED) {
                 throw cancelled(order);
             }
+            if (attempt.status() == AttemptStatus.FAILED && Reconciler.NO_RESPONSE.equals(attempt.declineReason())
+                    && attempt.vintemPaymentId() == null) {
+                // The request never reached vintem (it was down). The buyer retrying the same key gets
+                // it sent again, if the order can still be paid.
+                requirePayable(order);
+                attempts.reopen(attempt.id());
+                orders.startAttempt(orderId, attempt.id());
+                return attempts.find(attempt.id()).orElseThrow();
+            }
             return attempt;
         }
-        switch (order.status()) {
-            case PAYMENT_PENDING -> throw OrdersException.paymentInProgress();
-            case CONFIRMED -> throw OrdersException.orderConfirmed(orderId);
-            case CANCELLED -> throw cancelled(order);
-            case AWAITING_PAYMENT -> { }
-        }
+        requirePayable(order);
         Instant now = clock.instant();
-        if (!order.expiresAt().isAfter(now)) {
-            throw OrdersException.orderExpired(orderId);
-        }
         Integer pixExpiresIn = null;
         if (method == PaymentMethod.PIX) {
             // The charge lives as long as the reservation; vintem accepts 60 s to 24 h.
@@ -141,6 +140,19 @@ public class PaymentService {
         attempts.insert(attemptId, orderId, clientKey, method, order.totalMinor(), pixExpiresIn);
         orders.startAttempt(orderId, attemptId);
         return attempts.find(attemptId).orElseThrow();
+    }
+
+    /** A new payment can start only on an order waiting for one, before its deadline. */
+    private void requirePayable(Order order) {
+        switch (order.status()) {
+            case PAYMENT_PENDING -> throw OrdersException.paymentInProgress();
+            case CONFIRMED -> throw OrdersException.orderConfirmed(order.id());
+            case CANCELLED -> throw cancelled(order);
+            case AWAITING_PAYMENT -> { }
+        }
+        if (!order.expiresAt().isAfter(clock.instant())) {
+            throw OrdersException.orderExpired(order.id());
+        }
     }
 
     private static OrdersException cancelled(Order order) {
@@ -217,13 +229,22 @@ public class PaymentService {
         }
     }
 
+    /** 200 only when this attempt paid the order; an order that ended unpaid is an error, never a 200. */
     private PayResult respond(PaymentAttempt attempt) {
         OrderView order = views.get(attempt.orderId());
+        if (order.status() == OrderStatus.CANCELLED) {
+            throw "EXPIRED".equals(order.cancelReason())
+                    ? OrdersException.orderExpired(order.id())
+                    : OrdersException.orderCancelled(order.id());
+        }
         return switch (attempt.status()) {
+            case SUCCEEDED -> new PayResult(order, 200);
             case DECLINED -> throw OrdersException.paymentDeclined(attempt.declineReason());
             case FAILED -> throw OrdersException.paymentRejected(attempt.declineReason());
             case SUBMITTED, AUTHORIZED, PIX_PENDING -> new PayResult(order, 202);
-            case SUCCEEDED, VOIDED, EXPIRED, REFUNDED -> new PayResult(order, 200);
+            case VOIDED, EXPIRED, REFUNDED -> throw order.status() == OrderStatus.CONFIRMED
+                    ? OrdersException.orderConfirmed(order.id())
+                    : OrdersException.paymentClosed(attempt.status().name());
         };
     }
 

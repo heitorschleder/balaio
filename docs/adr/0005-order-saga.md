@@ -45,7 +45,10 @@ retries captures, voids and refunds, polls Pix charges, expires orders, and reso
 create response was lost. A Pix charge is created again with the same key and body. A card cannot be,
 because card data is never stored, so the reconciler searches Vintém's payment list for the attempt's
 description (`Balaio order <order> payment <attempt>`). If a card attempt has no trace after two
-minutes, it never reached Vintém: the attempt fails and the order can be paid again.
+minutes (or the order was cancelled and the request's 30 s grace has passed), it never reached Vintém:
+the attempt fails and the order can be paid again, also with the same key once Vintém is back. Should
+Vintém still report a payment for a failed attempt later, the authorization is voided or the payment
+refunded.
 
 **Vintém webhooks** (`payment.*`, verified with the SDK) apply the same transitions as soon as Vintém
 sends them, deduplicated by event id. They are a shortcut. Polling reaches the same state without

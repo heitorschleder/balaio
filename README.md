@@ -212,7 +212,7 @@ accounts yet).
 | `DELETE /carts/{id}/items/{productId}` | |
 | `POST /carts/{id}/checkout` | `{"buyer": {"name", "email"}}`; `409 out-of-stock` names what is short and reserves nothing |
 | `GET /orders/{id}` | Status, lines at checkout prices, current payment, `expiresAt` while unpaid |
-| `POST /orders/{id}/payments` | Needs `Idempotency-Key`. `{"method": "PIX"}` or `{"method": "CARD", "card": {...}}`. 200 paid, 202 pending, 402 declined, 503 retry with the same key |
+| `POST /orders/{id}/payments` | Needs `Idempotency-Key`. `{"method": "PIX"}` or `{"method": "CARD", "card": {...}}`. 200 paid, 202 pending, 402 declined, 409 when the order or this payment ended unpaid, 503 retry with the same key |
 | `POST /orders/{id}/cancel` | Unpaid orders; `409` while a card payment is in progress |
 | `POST /webhooks/vintem` | Vintém payment events; 404 unless `VINTEM_WEBHOOK_SECRET` is set |
 | `PUT /admin/stock/{productId}` | Operator: `{"available": n}` |

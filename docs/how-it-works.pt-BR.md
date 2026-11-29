@@ -141,7 +141,8 @@ o Vintém, então a solução se apoia em três coisas:
      pode ser reenviado, porque o número não é guardado. O reconciliador procura então na lista de
      pagamentos do Vintém a descrição `Balaio order <pedido> payment <tentativa>`. Se não achar nada
      em 2 minutos, a requisição nunca chegou: a tentativa vira `FAILED` e o pedido volta a aceitar
-     pagamento;
+     pagamento, inclusive com a mesma chave quando o Vintém voltar. Se o Vintém aparecer depois com um
+     pagamento para essa tentativa, a autorização é cancelada ou o valor é estornado;
    - pedido não pago em 15 minutos → `CANCELLED`, estoque devolvido, autorização cancelada (void) e
      Pix pago depois disso estornado.
 

@@ -46,6 +46,19 @@ class ExpiryTest extends IntegrationTestBase {
     }
 
     @Test
+    void retryOfVoidedPaymentDoesNotSayPaid() {
+        UUID orderId = order(4590, 1);
+        VINTEM.failCaptures(true);
+        pay(orderId, "k1", card("4111111111111111"));
+        expire(orderId);
+        reconciler.runOnce();
+
+        var retried = pay(orderId, "k1", card("4111111111111111"));
+        assertThat(retried.getStatusCode().value()).isEqualTo(409);
+        assertThat(retried.getBody().get("type").asText()).endsWith("/order-expired");
+    }
+
+    @Test
     void authorizedAttemptOnExpiredOrderIsVoided() {
         UUID orderId = order(4590, 1);
         VINTEM.failCaptures(true);

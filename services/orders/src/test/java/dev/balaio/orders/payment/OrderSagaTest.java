@@ -143,6 +143,17 @@ class OrderSagaTest extends IntegrationTestBase {
     }
 
     @Test
+    void authorizationLandingOnFailedAttemptIsVoided() {
+        // The reconciler gave up on the attempt while vintem was still processing the authorization.
+        saga.cancel(orderId, CancelReason.EXPIRED);
+        saga.fail(attemptId, "no_response");
+        assertThat(saga.apply(attemptId, card(PaymentStatus.AUTHORIZED, 0, null))).isEqualTo(NextAction.VOID);
+        assertThat(saga.apply(attemptId, card(PaymentStatus.CAPTURED, 9180, null))).isEqualTo(NextAction.REFUND);
+        assertThat(saga.apply(attemptId, card(PaymentStatus.VOIDED, 0, null))).isEqualTo(NextAction.NONE);
+        assertThat(attempts.find(attemptId).orElseThrow().vintemPaymentId()).isEqualTo(paymentId);
+    }
+
+    @Test
     void cannotCancelConfirmedOrder() {
         saga.apply(attemptId, card(PaymentStatus.CAPTURED, 9180, null));
         assertThatThrownBy(() -> saga.cancel(orderId, CancelReason.BUYER_CANCELLED))

@@ -32,6 +32,13 @@ orders:
     enabled: true
     delay: 2s
 
+# Vendored reliability starter (libs/reliability). Its idempotency errors are rendered by this
+# service's ProblemHandler, with the same problem types as every other error.
+reliability:
+  idempotency:
+    web:
+      problem-details: false
+
 management:
   endpoints:
     web:

@@ -87,7 +87,7 @@ public class CheckoutService {
             if (product == null) {
                 throw OrdersException.productUnavailable("the cart changed during checkout; review it and try again");
             }
-            if (!stock.take(item.productId(), item.quantity())) {
+            if (!stock.take(orderId, item.productId(), item.quantity())) {
                 short_.add(product.title() + " (" + item.productId() + "): " + stock.available(item.productId()) + " left");
                 continue;
             }

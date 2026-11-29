@@ -58,6 +58,56 @@ services:
       timeout: 3s
       retries: 40
 
+  # The orders service owns its own database (carts, orders, stock, payment attempts).
+  orders-postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: orders
+      POSTGRES_USER: balaio
+      POSTGRES_PASSWORD: balaio
+    volumes:
+      - orders-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U balaio -d orders"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  orders:
+    build:
+      context: .
+      dockerfile: services/orders/Dockerfile
+    environment:
+      ORDERS_DB_URL: jdbc:postgresql://orders-postgres:5432/orders
+      ORDERS_DB_USER: balaio
+      ORDERS_DB_PASSWORD: balaio
+      ORDERS_CATALOG_URL: http://catalog:8080
+      # The vintem payments sandbox, started from its own repository (see the README).
+      VINTEM_BASE_URL: ${VINTEM_BASE_URL:-http://host.docker.internal:8411}
+      # Vintem's sample merchant key (a sandbox value from vintem's README).
+      VINTEM_API_KEY: ${VINTEM_API_KEY:-vk_test_SamplePadariaCentralSandbox00001}
+      # The whsec_ secret of a webhook endpoint registered on vintem; empty turns webhooks off.
+      VINTEM_WEBHOOK_SECRET: ${VINTEM_WEBHOOK_SECRET:-}
+      # Sandbox operator token for /admin (documented in the README).
+      ORDERS_ADMIN_TOKEN: sandbox-admin-token
+      # Adds sample stock for the sample catalog on top of the schema migrations.
+      SPRING_FLYWAY_LOCATIONS: classpath:db/migration,classpath:db/seed
+    ports:
+      - "${ORDERS_PORT:-8421}:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      orders-postgres:
+        condition: service_healthy
+      catalog:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/localhost/8080 && printf \"GET /actuator/health HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q UP <&3'"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
 volumes:
   postgres-data:
   opensearch-data:
+  orders-postgres-data:

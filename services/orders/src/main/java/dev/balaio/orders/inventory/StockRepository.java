@@ -47,6 +47,14 @@ public class StockRepository {
 
     /** Puts the order's reserved units back on sale. Reservations already released or sold are left alone. */
     public void release(UUID orderId) {
+        // Lock the stock rows in product order first, as checkout takes them, so a release and a
+        // checkout sharing products cannot deadlock.
+        jdbc.sql("""
+                        SELECT product_id FROM stock
+                        WHERE product_id IN (SELECT product_id FROM reservation WHERE order_id = :o AND status = 'RESERVED')
+                        ORDER BY product_id FOR UPDATE
+                        """)
+                .param("o", orderId).query(UUID.class).list();
         jdbc.sql("""
                         WITH released AS (
                             UPDATE reservation SET status = 'RELEASED'

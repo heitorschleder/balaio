@@ -20,7 +20,8 @@ public record PaymentAttempt(
         int checks,
         Instant nextCheckAt,
         String lastError,
-        Instant createdAt) {
+        Instant createdAt,
+        Instant updatedAt) {
 
     /** The Idempotency-Key for vintem: one per attempt, so a retry of the attempt cannot charge twice. */
     public String vintemKey() {

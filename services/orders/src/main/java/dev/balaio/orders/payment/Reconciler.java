@@ -89,8 +89,10 @@ public class Reconciler {
             attempts.update(attempt.id(), null, attempt.status(), attempt.declineReason(), null, null, null);
             return;
         }
-        if (attempt.method() == PaymentMethod.PIX) {
-            // No card data involved: the charge can be created again with the same key and body.
+        boolean orderCancelled = orders.find(attempt.orderId()).orElseThrow().status() == OrderStatus.CANCELLED;
+        if (attempt.method() == PaymentMethod.PIX && !orderCancelled) {
+            // No card data involved: the charge can be created again with the same key and body. Never for a
+            // cancelled order, though: that would put a live charge on it. Its charge is only looked up below.
             Payment charge = payments.call(client -> client.payments()
                     .createPix(PaymentService.pixBody(attempt), RequestOptions.idempotencyKey(attempt.vintemKey()))
                     .value());
@@ -104,7 +106,6 @@ public class Reconciler {
         }
         // Never give up on a request that may still be on its way to vintem.
         Instant now = clock.instant();
-        boolean orderCancelled = orders.find(attempt.orderId()).orElseThrow().status() == OrderStatus.CANCELLED;
         boolean pastGrace = attempt.createdAt().isBefore(now.minus(AttemptRepository.REQUEST_GRACE));
         if ((orderCancelled && pastGrace) || attempt.createdAt().isBefore(now.minus(ABANDON_AFTER))) {
             saga.fail(attempt.id(), NO_RESPONSE);

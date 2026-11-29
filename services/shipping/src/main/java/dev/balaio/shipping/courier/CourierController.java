@@ -5,6 +5,7 @@ import dev.balaio.shipping.shipment.FailureReason;
 import dev.balaio.shipping.shipment.Shipment;
 import dev.balaio.shipping.shipment.ShipmentItems;
 import dev.balaio.shipping.shipment.ShipmentRepository;
+import dev.balaio.shipping.tracking.PositionService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -45,12 +46,17 @@ class CourierController {
 
     record FailRequest(@NotNull FailureReason reason) {}
 
+    record PositionsRequest(List<PositionService.PositionInput> positions) {}
+
     private final ShipmentWorkflow workflow;
+    private final PositionService positions;
     private final ShipmentRepository shipments;
     private final ShipmentItems items;
 
-    CourierController(ShipmentWorkflow workflow, ShipmentRepository shipments, ShipmentItems items) {
+    CourierController(ShipmentWorkflow workflow, PositionService positions, ShipmentRepository shipments,
+            ShipmentItems items) {
         this.workflow = workflow;
+        this.positions = positions;
         this.shipments = shipments;
         this.items = items;
     }
@@ -97,6 +103,13 @@ class CourierController {
     CourierShipment fail(@PathVariable UUID id, @RequestAttribute(Courier.ATTRIBUTE) Courier courier,
             @Valid @RequestBody FailRequest request) {
         return view(workflow.fail(id, courier, request.reason()));
+    }
+
+    /** GPS points recorded by the app while the package is on its way; resending a batch is harmless. */
+    @PostMapping("/{id}/positions")
+    PositionService.Result positions(@PathVariable UUID id, @RequestAttribute(Courier.ATTRIBUTE) Courier courier,
+            @RequestBody PositionsRequest request) {
+        return positions.record(id, courier, request.positions());
     }
 
     private CourierShipment view(Shipment s) {

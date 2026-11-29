@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { product as getProduct } from "@/lib/catalog";
 import { ApiError } from "@/lib/http";
 import { formatMinor } from "@/lib/money";
+import { AddToCartForm } from "./AddToCartForm";
 import styles from "./product.module.css";
 
 type Props = { params: Promise<{ id: string }> };
@@ -49,6 +50,7 @@ export default async function ProductPage({ params }: Props) {
         </section>
         <aside className={styles.buy} aria-label="Buy">
           <p className={`num ${styles.price}`}>{formatMinor(product.priceMinor, product.currency)}</p>
+          <AddToCartForm productId={product.id} />
         </aside>
       </div>
     </>

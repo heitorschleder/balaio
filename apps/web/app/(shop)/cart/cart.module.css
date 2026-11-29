@@ -1,0 +1,110 @@
+.layout {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  margin-top: var(--space-4);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.inlineForm {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.unavailable {
+  color: var(--color-danger-fg);
+  font-size: var(--text-xs);
+}
+
+.subtotal {
+  font-weight: var(--weight-semibold);
+}
+
+.checkout {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: var(--border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+
+@media (min-width: 900px) {
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 300px;
+    align-items: start;
+  }
+}
+
+.each {
+  display: none;
+}
+
+/* Narrow screens: each line becomes a block (product, then quantity and total), no sideways scroll. */
+@media (max-width: 599px) {
+  .cartTable thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .cartTable tbody tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-areas:
+      "product product"
+      "quantity total";
+    gap: var(--space-2);
+    padding: var(--space-3);
+    border-bottom: var(--border);
+  }
+
+  .cartTable tbody td {
+    padding: 0;
+    border: none;
+  }
+
+  .productCell {
+    grid-area: product;
+  }
+
+  .quantityCell {
+    grid-area: quantity;
+  }
+
+  .cartTable tbody td:last-child {
+    grid-area: total;
+    align-self: center;
+    font-weight: var(--weight-semibold);
+  }
+
+  .unitPrice {
+    display: none;
+  }
+
+  .each {
+    display: block;
+  }
+
+  .cartTable tfoot tr {
+    display: flex;
+    justify-content: space-between;
+    padding: var(--space-3);
+  }
+
+  .cartTable tfoot th,
+  .cartTable tfoot td {
+    padding: 0;
+    border: none;
+  }
+}

@@ -11,14 +11,16 @@ export function SubmitButton({
   children,
   pendingLabel,
   variant = "primary",
+  ariaLabel,
 }: {
   children: ReactNode;
   pendingLabel: string;
   variant?: Variant;
+  ariaLabel?: string;
 }) {
   const { pending } = useFormStatus();
   return (
-    <button type="submit" className={`${styles.button} ${styles[variant]}`} disabled={pending} aria-disabled={pending}>
+    <button type="submit" className={`${styles.button} ${styles[variant]}`} disabled={pending} aria-label={pending ? undefined : ariaLabel}>
       {pending ? pendingLabel : children}
     </button>
   );

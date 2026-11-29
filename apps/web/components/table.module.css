@@ -67,3 +67,16 @@
 .table a:hover {
   text-decoration: underline;
 }
+
+.table tfoot th,
+.table tfoot td {
+  border-top: var(--border);
+  border-bottom: none;
+  background: none;
+  color: var(--color-text);
+  font-size: var(--text-sm);
+}
+
+.table tfoot th {
+  text-align: right;
+}

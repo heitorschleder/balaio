@@ -67,6 +67,40 @@ public abstract class IntegrationTestBase {
                 .query(Integer.class).single();
     }
 
+    /** A checked-out order for {@code quantity} units of a new product; returns the order id. */
+    protected java.util.UUID order(long priceMinor, int quantity) {
+        var product = CATALOG.add("Produto " + priceMinor, priceMinor);
+        stock(product.id(), 10);
+        var cart = TestCarts.newCart(api());
+        TestCarts.setItem(api(), cart, product.id(), quantity);
+        var order = api().post().uri("/carts/{c}/checkout", cart).contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .body(TestCarts.buyer()).retrieve().body(com.fasterxml.jackson.databind.JsonNode.class);
+        return java.util.UUID.fromString(order.get("id").asText());
+    }
+
+    protected static java.util.Map<String, Object> card(String number) {
+        return java.util.Map.of("method", "CARD", "card", java.util.Map.of("number", number, "expMonth", 12,
+                "expYear", 2030, "cvc", "123", "holderName", "Ana Lima"));
+    }
+
+    protected static java.util.Map<String, Object> pix() {
+        return java.util.Map.of("method", "PIX");
+    }
+
+    protected org.springframework.http.ResponseEntity<com.fasterxml.jackson.databind.JsonNode> pay(java.util.UUID orderId,
+            String key, Object body) {
+        var request = api().post().uri("/orders/{id}/payments", orderId)
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON).body(body);
+        if (key != null) {
+            request = request.header("Idempotency-Key", key);
+        }
+        return request.retrieve().toEntity(com.fasterxml.jackson.databind.JsonNode.class);
+    }
+
+    protected com.fasterxml.jackson.databind.JsonNode getOrder(java.util.UUID orderId) {
+        return api().get().uri("/orders/{id}", orderId).retrieve().body(com.fasterxml.jackson.databind.JsonNode.class);
+    }
+
     /** A client for this app that returns 4xx/5xx responses instead of throwing. */
     protected RestClient api() {
         return RestClient.builder()

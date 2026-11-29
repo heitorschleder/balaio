@@ -2,6 +2,7 @@ package dev.balaio.orders.payment;
 
 import dev.balaio.orders.error.OrdersException;
 import dev.balaio.orders.order.OrderView;
+import dev.balaio.orders.order.OrderViews;
 import jakarta.validation.Valid;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
@@ -17,9 +18,23 @@ class PaymentController {
     private static final int MAX_KEY_LENGTH = 100;
 
     private final PaymentService payments;
+    private final OrderSaga saga;
+    private final OrderViews views;
 
-    PaymentController(PaymentService payments) {
+    PaymentController(PaymentService payments, OrderSaga saga, OrderViews views) {
         this.payments = payments;
+        this.saga = saga;
+        this.views = views;
+    }
+
+    /**
+     * Cancels an unpaid order and releases its stock. Refused while a card payment is being authorized
+     * or captured; a Pix charge paid after this is refunded automatically. Cancelling twice is fine.
+     */
+    @PostMapping("/orders/{id}/cancel")
+    OrderView cancel(@PathVariable UUID id) {
+        saga.cancel(id, CancelReason.BUYER_CANCELLED);
+        return views.get(id);
     }
 
     /**

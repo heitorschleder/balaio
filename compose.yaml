@@ -1,0 +1,63 @@
+name: balaio
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: catalog
+      POSTGRES_USER: balaio
+      POSTGRES_PASSWORD: balaio
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U balaio -d catalog"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  opensearch:
+    image: opensearchproject/opensearch:2.19.3
+    environment:
+      discovery.type: single-node
+      # Local sandbox only: no TLS or users, and the port is not published to the host.
+      DISABLE_SECURITY_PLUGIN: "true"
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+      OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+    volumes:
+      - opensearch-data:/usr/share/opensearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs localhost:9200/_cluster/health > /dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+
+  catalog:
+    build:
+      context: .
+      dockerfile: services/catalog/Dockerfile
+    environment:
+      CATALOG_DB_URL: jdbc:postgresql://postgres:5432/catalog
+      CATALOG_DB_USER: balaio
+      CATALOG_DB_PASSWORD: balaio
+      CATALOG_SEARCH_URL: http://opensearch:9200
+      # Sandbox operator token for /admin (documented in the README).
+      CATALOG_ADMIN_TOKEN: sandbox-admin-token
+      # Adds the sample catalog in db/seed on top of the schema migrations.
+      SPRING_FLYWAY_LOCATIONS: classpath:db/migration,classpath:db/seed
+    ports:
+      - "${CATALOG_PORT:-8420}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      # Not required to start (writes and product pages work without it), but search needs it.
+      opensearch:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/localhost/8080 && printf \"GET /actuator/health HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q UP <&3'"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+volumes:
+  postgres-data:
+  opensearch-data:

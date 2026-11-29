@@ -18,7 +18,9 @@ import org.testcontainers.containers.wait.strategy.Wait;
  * Tests isolate themselves with unique seller slugs and SKUs instead of truncating tables.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "catalog.admin-token=" + IntegrationTestBase.ADMIN_TOKEN)
+        properties = {"catalog.admin-token=" + IntegrationTestBase.ADMIN_TOKEN,
+                // Tests that need the scheduled indexer turn it on; the rest drive it by hand or not at all.
+                "catalog.search.indexer-enabled=false"})
 public abstract class IntegrationTestBase {
 
     protected static final String ADMIN_TOKEN = "test-admin-token";

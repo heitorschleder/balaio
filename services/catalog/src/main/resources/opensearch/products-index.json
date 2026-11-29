@@ -1,0 +1,50 @@
+{
+  "settings": {
+    "number_of_shards": 1,
+    "number_of_replicas": 0,
+    "analysis": {
+      "filter": {
+        "pt_light_stemmer": { "type": "stemmer", "language": "light_portuguese" }
+      },
+      "analyzer": {
+        "catalog_text": {
+          "type": "custom",
+          "tokenizer": "standard",
+          "filter": ["lowercase", "pt_light_stemmer", "asciifolding"]
+        }
+      },
+      "normalizer": {
+        "folded": { "type": "custom", "filter": ["lowercase", "asciifolding"] }
+      }
+    }
+  },
+  "mappings": {
+    "dynamic": "strict",
+    "properties": {
+      "id": { "type": "keyword" },
+      "title": {
+        "type": "text",
+        "analyzer": "catalog_text",
+        "fields": { "raw": { "type": "keyword", "normalizer": "folded" } }
+      },
+      "description": { "type": "text", "analyzer": "catalog_text" },
+      "categorySlug": { "type": "keyword" },
+      "categoryName": {
+        "type": "text",
+        "analyzer": "catalog_text",
+        "fields": { "raw": { "type": "keyword" } }
+      },
+      "sellerId": { "type": "keyword" },
+      "sellerSlug": { "type": "keyword" },
+      "sellerName": {
+        "type": "text",
+        "analyzer": "catalog_text",
+        "fields": { "raw": { "type": "keyword" } }
+      },
+      "priceMinor": { "type": "long" },
+      "currency": { "type": "keyword" },
+      "status": { "type": "keyword" },
+      "createdAt": { "type": "date" }
+    }
+  }
+}

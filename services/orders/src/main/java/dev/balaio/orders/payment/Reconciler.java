@@ -54,17 +54,26 @@ public class Reconciler {
     /** One pass; returns how many orders and attempts it looked at. */
     public int runOnce() {
         int handled = 0;
+        // One order or attempt that fails (a deadlock, a bug, bad data) is logged and skipped; it must not
+        // stop the pass for the others.
         for (UUID orderId : orders.expired(BATCH)) {
-            saga.cancel(orderId, CancelReason.EXPIRED);
-            handled++;
+            try {
+                saga.cancel(orderId, CancelReason.EXPIRED);
+                handled++; // a failure is not counted, so a stuck order cannot keep the job looping
+            } catch (RuntimeException e) {
+                log.error("expired order {} could not be cancelled, next pass retries it", orderId, e);
+            }
         }
         for (PaymentAttempt attempt : attempts.claimDue(BATCH, LEASE)) {
+            long backoff = Math.min(1L << Math.min(attempt.checks(), 16), MAX_BACKOFF_SECONDS);
             try {
                 reconcile(attempt);
             } catch (PaymentService.Unavailable | VintemApiException e) {
-                long backoff = Math.min(1L << Math.min(attempt.checks(), 16), MAX_BACKOFF_SECONDS);
                 log.warn("attempt {} could not be reconciled, next try in {} s: {}", attempt.id(), backoff, e.getMessage());
                 attempts.recordError(attempt.id(), e.getMessage(), Duration.ofSeconds(backoff));
+            } catch (RuntimeException e) {
+                log.error("attempt {} failed to reconcile, next try in {} s", attempt.id(), backoff, e);
+                attempts.recordError(attempt.id(), e.toString(), Duration.ofSeconds(backoff));
             }
             handled++;
         }

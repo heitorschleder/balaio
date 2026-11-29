@@ -81,8 +81,9 @@ public class CheckoutService {
         var lines = new ArrayList<OrderRepository.Line>();
         var short_ = new ArrayList<String>();
         long total = 0;
-        // Product-id order: two carts sharing products lock their stock rows in the same order.
-        for (var item : items.stream().sorted(Comparator.comparing(CartRepository.Item::productId)).toList()) {
+        // Product-id order, as Postgres sorts uuids (byte by byte, the order of their hex strings; Java's
+        // UUID.compareTo differs): checkouts and releases sharing products lock stock rows in one order.
+        for (var item : items.stream().sorted(Comparator.comparing(i -> i.productId().toString())).toList()) {
             CatalogProduct product = products.get(item.productId());
             if (product == null) {
                 throw OrdersException.productUnavailable("the cart changed during checkout; review it and try again");

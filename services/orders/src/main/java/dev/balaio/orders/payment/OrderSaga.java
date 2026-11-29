@@ -7,9 +7,7 @@ import dev.balaio.orders.order.OrderRepository;
 import dev.balaio.orders.order.OrderStatus;
 import dev.vintem.sdk.model.Payment;
 import dev.vintem.sdk.model.PaymentMethod;
-import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -30,15 +28,12 @@ public class OrderSaga {
     private final AttemptRepository attempts;
     private final StockRepository stock;
     private final TransactionTemplate tx;
-    private final Clock clock;
 
-    public OrderSaga(OrderRepository orders, AttemptRepository attempts, StockRepository stock, TransactionTemplate tx,
-            Clock clock) {
+    public OrderSaga(OrderRepository orders, AttemptRepository attempts, StockRepository stock, TransactionTemplate tx) {
         this.orders = orders;
         this.attempts = attempts;
         this.stock = stock;
         this.tx = tx;
-        this.clock = clock;
     }
 
     /** Records vintem's view of the attempt's payment and returns what is left to ask vintem for. */
@@ -79,7 +74,7 @@ public class OrderSaga {
                     advances && now == AttemptStatus.DECLINED ? payment.declineReason() : attempt.declineReason(),
                     payment.pix() == null ? null : payment.pix().copyPaste(),
                     payment.pix() == null ? null : payment.pix().expiresAt(),
-                    nextCheck(now, next, attempt));
+                    nextCheck(now, next));
             return next;
         });
     }
@@ -123,9 +118,12 @@ public class OrderSaga {
             }
             orders.cancel(orderId, reason.name());
             stock.release(orderId);
+            // Settle every payment still open on the next reconciler pass: void an authorization, find out
+            // what happened to a request without an answer, keep polling a Pix charge (refunded if paid late).
             for (PaymentAttempt attempt : attempts.forOrder(orderId)) {
-                if (attempt.status() == AttemptStatus.AUTHORIZED) {
-                    attempts.scheduleCheck(attempt.id(), clock.instant()); // void it on the next pass
+                if (attempt.status() == AttemptStatus.AUTHORIZED || attempt.status() == AttemptStatus.SUBMITTED
+                        || attempt.status() == AttemptStatus.PIX_PENDING) {
+                    attempts.scheduleCheckNow(attempt.id());
                 }
             }
         });
@@ -140,14 +138,13 @@ public class OrderSaga {
         };
     }
 
-    private Instant nextCheck(AttemptStatus status, NextAction next, PaymentAttempt attempt) {
-        Instant now = clock.instant();
+    private static Duration nextCheck(AttemptStatus status, NextAction next) {
         if (next != NextAction.NONE) {
-            return now.plus(AttemptRepository.REQUEST_GRACE); // the caller acts now; the reconciler is the fallback
+            return AttemptRepository.REQUEST_GRACE; // the caller acts now; the reconciler is the fallback
         }
         return switch (status) {
-            case PIX_PENDING -> now.plus(PIX_POLL);
-            case SUBMITTED -> attempt.nextCheckAt();
+            case PIX_PENDING -> PIX_POLL;
+            case SUBMITTED -> AttemptRepository.KEEP;
             default -> null;
         };
     }

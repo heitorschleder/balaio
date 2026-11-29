@@ -19,6 +19,9 @@ public class AttemptRepository {
     /** How long the reconciler leaves an attempt alone after a request started working on it. */
     public static final Duration REQUEST_GRACE = Duration.ofSeconds(30);
 
+    /** Passed to {@link #update} to keep the attempt's current check time. */
+    public static final Duration KEEP = Duration.ofMillis(-1);
+
     private final JdbcClient jdbc;
 
     public AttemptRepository(JdbcClient jdbc) {
@@ -63,34 +66,45 @@ public class AttemptRepository {
                 .param("order", orderId).query(PaymentAttempt.class).list();
     }
 
-    /** Records what vintem said about the attempt and when to look at it again (null: never). */
+    /**
+     * Records what vintem said about the attempt and when to look at it again. Check times use the
+     * database clock, the same one {@link #claimDue} compares against.
+     *
+     * @param nextCheckIn null for never, or {@link #KEEP} to leave the current schedule
+     */
     public void update(UUID id, UUID vintemPaymentId, AttemptStatus status, String declineReason, String pixCopyPaste,
-            Instant pixExpiresAt, Instant nextCheckAt) {
+            Instant pixExpiresAt, Duration nextCheckIn) {
         jdbc.sql("""
                         UPDATE payment_attempt SET vintem_payment_id = coalesce(vintem_payment_id, :payment), status = :status,
                             decline_reason = :reason, pix_copy_paste = coalesce(:copyPaste, pix_copy_paste),
-                            pix_expires_at = coalesce(:pixExpiresAt, pix_expires_at), next_check_at = :next,
+                            pix_expires_at = coalesce(:pixExpiresAt, pix_expires_at),
+                            next_check_at = CASE WHEN :keep THEN next_check_at
+                                                 WHEN CAST(:next AS BIGINT) IS NULL THEN NULL
+                                                 ELSE now() + :next * interval '1 millisecond' END,
                             last_error = NULL, updated_at = now()
                         WHERE id = :id
                         """)
                 .param("id", id).param("payment", vintemPaymentId).param("status", status.name())
                 .param("reason", declineReason).param("copyPaste", pixCopyPaste)
                 .param("pixExpiresAt", pixExpiresAt == null ? null : java.sql.Timestamp.from(pixExpiresAt))
-                .param("next", nextCheckAt == null ? null : java.sql.Timestamp.from(nextCheckAt))
+                .param("keep", nextCheckIn == KEEP)
+                .param("next", nextCheckIn == null || nextCheckIn == KEEP ? null : nextCheckIn.toMillis(), java.sql.Types.BIGINT)
                 .update();
     }
 
-    public void scheduleCheck(UUID id, Instant at) {
-        jdbc.sql("UPDATE payment_attempt SET next_check_at = :at, updated_at = now() WHERE id = :id")
-                .param("id", id).param("at", java.sql.Timestamp.from(at)).update();
+    /** Due on the reconciler's next pass. */
+    public void scheduleCheckNow(UUID id) {
+        jdbc.sql("UPDATE payment_attempt SET next_check_at = now(), updated_at = now() WHERE id = :id")
+                .param("id", id).update();
     }
 
-    public void recordError(UUID id, String error, Instant retryAt) {
+    public void recordError(UUID id, String error, Duration retryIn) {
         jdbc.sql("""
-                        UPDATE payment_attempt SET last_error = :error, next_check_at = :at, updated_at = now()
+                        UPDATE payment_attempt SET last_error = :error, next_check_at = now() + :ms * interval '1 millisecond',
+                            updated_at = now()
                         WHERE id = :id
                         """)
-                .param("id", id).param("error", error).param("at", java.sql.Timestamp.from(retryAt)).update();
+                .param("id", id).param("error", error).param("ms", retryIn.toMillis()).update();
     }
 
     /**

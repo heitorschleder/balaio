@@ -101,6 +101,22 @@ public abstract class IntegrationTestBase {
         return api().get().uri("/orders/{id}", orderId).retrieve().body(com.fasterxml.jackson.databind.JsonNode.class);
     }
 
+    /** Makes every scheduled check due now, as if its wait had passed. */
+    protected void makeChecksDue() {
+        jdbc.sql("UPDATE payment_attempt SET next_check_at = now() - interval '1 second' WHERE next_check_at IS NOT NULL")
+                .update();
+    }
+
+    protected void expire(java.util.UUID orderId) {
+        jdbc.sql("UPDATE customer_order SET expires_at = now() - interval '1 second' WHERE id = :id")
+                .param("id", orderId).update();
+    }
+
+    protected String attemptStatus(java.util.UUID orderId) {
+        return jdbc.sql("SELECT status FROM payment_attempt WHERE order_id = :o ORDER BY created_at DESC LIMIT 1")
+                .param("o", orderId).query(String.class).single();
+    }
+
     /** A client for this app that returns 4xx/5xx responses instead of throwing. */
     protected RestClient api() {
         return RestClient.builder()

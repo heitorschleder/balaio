@@ -69,6 +69,11 @@ public class PaymentService {
     public PayResult pay(UUID orderId, String clientKey, PaymentRequest request) {
         PaymentMethod method = PaymentMethod.valueOf(request.method());
         PaymentAttempt attempt = tx.execute(status -> startOrResume(orderId, clientKey, method));
+        if (attempt.status() == AttemptStatus.FAILED) {
+            // Nothing was charged under this key, and it must stay that way: a late resend could
+            // create a payment no attempt is waiting for.
+            return respond(attempt);
+        }
 
         // A known key is sent to vintem again too: vintem replays its first answer, or answers 409 when the
         // card differs, which is how a reused key with another card is caught without storing card data.
@@ -79,7 +84,7 @@ public class PaymentService {
             if (attempt.status() != AttemptStatus.SUBMITTED) {
                 return respond(attempt); // the outcome is already known here
             }
-            attempts.recordError(attempt.id(), e.getMessage(), clock.instant().plus(AttemptRepository.REQUEST_GRACE));
+            attempts.recordError(attempt.id(), e.getMessage(), AttemptRepository.REQUEST_GRACE);
             throw OrdersException.paymentUnavailable();
         } catch (VintemApiException e) {
             throw rejected(attempt, e);
@@ -90,7 +95,7 @@ public class PaymentService {
             try {
                 refreshAndAct(attempt.id());
             } catch (Unavailable e) {
-                attempts.recordError(attempt.id(), e.getMessage(), clock.instant().plus(AttemptRepository.REQUEST_GRACE));
+                attempts.recordError(attempt.id(), e.getMessage(), AttemptRepository.REQUEST_GRACE);
             }
         } else {
             runNextAction(attempt.id(), saga.apply(attempt.id(), created.value()), created.value());
@@ -172,7 +177,7 @@ public class PaymentService {
         }
         if (e.status() == 401 || e.status() == 403 || e.status() == 429 || e.status() >= 500) {
             log.error("vintem refused the payment call for attempt {}: {}", attempt.id(), e.getMessage());
-            attempts.recordError(attempt.id(), e.getMessage(), clock.instant().plus(AttemptRepository.REQUEST_GRACE));
+            attempts.recordError(attempt.id(), e.getMessage(), AttemptRepository.REQUEST_GRACE);
             return OrdersException.paymentUnavailable();
         }
         saga.fail(attempt.id(), e.detail());
@@ -208,7 +213,7 @@ public class PaymentService {
             }
         } catch (Unavailable | VintemApiException e) {
             log.warn("{} of attempt {} did not complete, the reconciler will retry: {}", next, attemptId, e.getMessage());
-            attempts.recordError(attemptId, next + ": " + e.getMessage(), clock.instant().plus(AttemptRepository.REQUEST_GRACE));
+            attempts.recordError(attemptId, next + ": " + e.getMessage(), AttemptRepository.REQUEST_GRACE);
         }
     }
 

@@ -14,6 +14,15 @@ class ExpiryTest extends IntegrationTestBase {
     @Autowired
     Reconciler reconciler;
 
+    @Autowired
+    OrderSaga saga;
+
+    @Autowired
+    PaymentService payments;
+
+    @Autowired
+    AttemptRepository attempts;
+
     private String reservation(UUID orderId) {
         return jdbc.sql("SELECT status FROM reservation WHERE order_id = :o").param("o", orderId).query(String.class).single();
     }
@@ -72,5 +81,23 @@ class ExpiryTest extends IntegrationTestBase {
         assertThat(VINTEM.all().getFirst().status()).isEqualTo(PaymentStatus.VOIDED);
         assertThat(attemptStatus(orderId)).isEqualTo("VOIDED");
         assertThat(reservation(orderId)).isEqualTo("RELEASED");
+    }
+
+    @Test
+    void captureAfterExpiryIsRefundedAtOnce() {
+        UUID orderId = order(4590, 1);
+        VINTEM.failCaptures(true);
+        assertThat(pay(orderId, "k1", card("4111111111111111")).getStatusCode().value()).isEqualTo(202);
+        UUID attemptId = attempts.forOrder(orderId).getFirst().id();
+        // The order expires while the request's capture is on its way to vintem.
+        expire(orderId);
+        saga.cancel(orderId, CancelReason.EXPIRED);
+        VINTEM.failCaptures(false);
+
+        payments.runNextAction(attemptId, NextAction.CAPTURE, VINTEM.all().getFirst());
+
+        assertThat(VINTEM.captures()).isEqualTo(1);
+        assertThat(VINTEM.refunds()).containsExactly(VINTEM.all().getFirst().id() + ":4590");
+        assertThat(attemptStatus(orderId)).isEqualTo("REFUNDED");
     }
 }

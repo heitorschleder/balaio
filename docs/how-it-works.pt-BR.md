@@ -97,3 +97,70 @@ itens existem em "Cafés e chás" e pode trocar de categoria sem voltar.
 
 `page × size` vai até 1000. Paginar fundo com `from` é caro no OpenSearch, e ninguém compra na página 60.
 Para ir além, refine a busca.
+
+## Pedidos: carrinho, checkout e pagamento
+
+O serviço `orders` tem banco próprio. Ele lê produtos do catálogo por HTTP (`GET /products/{id}`) e
+paga pelo Vintém, usando o SDK Java copiado em `libs/vintem-sdk` (ADR 0004: o SDK não está publicado
+em nenhum registro, e a cópia deixa o clone compilar sem credenciais).
+
+**Carrinho.** O id do carrinho funciona como uma chave: quem tem o UUID mexe nele. `PUT` define a
+quantidade em vez de somar, então repetir a requisição não muda nada. O preço mostrado é sempre o
+atual do catálogo. Produto que saiu de venda continua no carrinho com `available: false` e sem preço.
+
+**Checkout e estoque.** A coluna `stock.available` já desconta o que está reservado, então reservar é
+um único `UPDATE stock SET available = available - :q WHERE available >= :q`. Se não atualizou
+nenhuma linha, faltou estoque. Com dez checkouts paralelos para três unidades, o Postgres serializa
+as atualizações da mesma linha: três passam e sete recebem `409 out-of-stock`. Tudo roda na mesma
+transação que cria o pedido. Se uma linha falta, o rollback devolve as unidades já tiradas das outras.
+Os produtos são travados sempre em ordem de id, para dois carrinhos com os mesmos produtos não
+entrarem em deadlock. Um carrinho vira no máximo um pedido, então o duplo clique no checkout devolve
+o mesmo pedido.
+
+## A saga do pedido
+
+Reservar → pagar → confirmar ou compensar (ADR 0005). Não existe transação que cubra o banco local e
+o Vintém, então a solução se apoia em três coisas:
+
+1. **Chaves de idempotência determinísticas.** Cada `Idempotency-Key` do comprador vira uma
+   *tentativa* (`payment_attempt`). Toda chamada ao Vintém usa uma chave derivada da tentativa:
+   `balaio:<tentativa>` para autorizar ou criar o Pix, e `…:capture`, `…:void` e `…:refund` para os
+   passos seguintes. Repetir qualquer chamada devolve a primeira resposta do Vintém. Uma chave
+   repetida também é reenviada ao Vintém. É assim que "mesma chave, outro cartão" vira `409` sem
+   guardar dado de cartão: o Vintém compara a impressão digital do cartão.
+2. **Transações curtas, nunca abertas durante HTTP.** Toda mudança de estado trava a linha do
+   pedido, depois a da tentativa, grava e solta. Os estados da tentativa só andam para frente
+   (`SUBMITTED` → `AUTHORIZED`/`PIX_PENDING` → `SUCCEEDED`/`DECLINED`/… → `REFUNDED`). Uma observação
+   atrasada ou repetida (a requisição, o reconciliador e um webhook vendo o mesmo pagamento) não
+   desfaz nada.
+3. **Um reconciliador.** É um job agendado que pega tentativas vencidas com
+   `FOR UPDATE SKIP LOCKED`, com lease de 60 s. Ele termina o que a requisição deixou pela metade:
+   - captura que falhou → tenta de novo com a mesma chave;
+   - Pix pendente → consulta o Vintém a cada 5 s (o webhook só adianta);
+   - resposta perdida na criação: o Pix é recriado com a mesma chave e o mesmo corpo. O cartão não
+     pode ser reenviado, porque o número não é guardado. O reconciliador procura então na lista de
+     pagamentos do Vintém a descrição `Balaio order <pedido> payment <tentativa>`. Se não achar nada
+     em 2 minutos, a requisição nunca chegou: a tentativa vira `FAILED` e o pedido volta a aceitar
+     pagamento, inclusive com a mesma chave quando o Vintém voltar. Se o Vintém aparecer depois com um
+     pagamento para essa tentativa, a autorização é cancelada ou o valor é estornado;
+   - pedido não pago em 15 minutos → `CANCELLED`, estoque devolvido, autorização cancelada (void) e
+     Pix pago depois disso estornado.
+
+**Webhooks.** `POST /webhooks/vintem` verifica a assinatura com o SDK sobre os bytes crus do corpo.
+Na mesma transação, grava o id do evento em `webhook_event` (`ON CONFLICT DO NOTHING`) e aplica a
+transição. Reentrega com o mesmo id não faz nada. Se a aplicação falha, o rollback apaga o registro
+do evento e o Vintém tenta de novo. O webhook é atalho, não dependência: sem ele, o polling chega ao
+mesmo estado.
+
+**Relógio.** Os horários de "verificar de novo" (`next_check_at`) usam o relógio do Postgres, o mesmo
+que o `claimDue` compara. O relógio da JVM e o do container podiam divergir alguns milissegundos, e
+"vencido agora" deixava de estar vencido.
+
+**Perguntas de entrevista que este código responde**
+- Como evitar cobrança dupla num duplo clique? Mesma chave → mesma tentativa → mesma chave no Vintém.
+- E se o Vintém cobrar e a resposta se perder? O reconciliador acha o pagamento pela descrição e
+  segue a saga. Se o comprador repetir a requisição, o Vintém devolve a primeira resposta.
+- Como não vender a mesma última unidade duas vezes? `UPDATE` condicional numa linha só, na
+  transação do pedido.
+- Por que orquestração e não eventos? O fluxo cabe num serviço, o Vintém fala HTTP, e ainda não há
+  outro consumidor. Kafka entra quando estoque e entregas virarem serviços próprios.

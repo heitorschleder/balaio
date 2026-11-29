@@ -4,6 +4,7 @@ WORKDIR /src
 COPY gradlew settings.gradle.kts ./
 COPY gradle gradle
 RUN ./gradlew --version --no-daemon
+COPY libs libs
 COPY services services
 RUN ./gradlew :services:catalog:bootJar --no-daemon -x test
 

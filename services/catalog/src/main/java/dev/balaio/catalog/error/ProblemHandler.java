@@ -1,5 +1,6 @@
 package dev.balaio.catalog.error;
 
+import dev.balaio.catalog.search.SearchUnavailableException;
 import java.net.URI;
 import java.util.stream.Collectors;
 import org.springframework.beans.TypeMismatchException;
@@ -41,6 +42,16 @@ public class ProblemHandler extends ResponseEntityExceptionHandler {
             response.header(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
         }
         return response.body(problem(e.status(), e.slug(), e.getMessage()));
+    }
+
+    /** Search is a projection; product pages and seller writes keep working while it is down. */
+    @ExceptionHandler(SearchUnavailableException.class)
+    ResponseEntity<ProblemDetail> handleSearchUnavailable(SearchUnavailableException e) {
+        logger.warn(e.getMessage());
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .header(HttpHeaders.RETRY_AFTER, "5")
+                .body(problem(HttpStatus.SERVICE_UNAVAILABLE, "search-unavailable",
+                        "search is temporarily unavailable; product pages still work"));
     }
 
     @Override

@@ -19,6 +19,8 @@ import org.testcontainers.containers.wait.strategy.Wait;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"catalog.admin-token=" + IntegrationTestBase.ADMIN_TOKEN,
+                // Indirect so a test class can point search elsewhere with @TestPropertySource.
+                "catalog.search.url=${test.opensearch-url}",
                 // Tests that need the scheduled indexer turn it on; the rest drive it by hand or not at all.
                 "catalog.search.indexer-enabled=false"})
 public abstract class IntegrationTestBase {
@@ -43,7 +45,7 @@ public abstract class IntegrationTestBase {
 
     @DynamicPropertySource
     static void searchProperties(DynamicPropertyRegistry registry) {
-        registry.add("catalog.search.url", IntegrationTestBase::openSearchUrl);
+        registry.add("test.opensearch-url", IntegrationTestBase::openSearchUrl);
     }
 
     protected static String openSearchUrl() {

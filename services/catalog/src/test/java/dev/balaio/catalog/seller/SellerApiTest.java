@@ -83,7 +83,6 @@ class SellerApiTest extends IntegrationTestBase {
         }
         var ok = api().get().uri("/seller/products").header("Authorization", seller.bearer())
                 .retrieve().toEntity(JsonNode.class);
-        // The product list itself arrives in Task 3; here the key only has to get past the filter.
-        assertThat(ok.getStatusCode()).isNotEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(ok.getStatusCode()).isEqualTo(HttpStatus.OK);
     }
 }

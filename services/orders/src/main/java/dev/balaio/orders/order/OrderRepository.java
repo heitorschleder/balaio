@@ -22,11 +22,18 @@ public class OrderRepository {
         this.jdbc = jdbc;
     }
 
-    public void insert(Order order, List<Line> lines) {
+    public void insert(Order order, ShippingAddress address, List<Line> lines) {
         jdbc.sql("""
-                        INSERT INTO customer_order (id, cart_id, status, buyer_name, buyer_email, total_minor, currency, expires_at)
-                        VALUES (:id, :cart, :status, :name, :email, :total, :currency, :expires)
+                        INSERT INTO customer_order (id, cart_id, status, buyer_name, buyer_email, total_minor, currency, expires_at,
+                            ship_recipient, ship_street, ship_number, ship_complement, ship_district, ship_city, ship_state,
+                            ship_postal_code)
+                        VALUES (:id, :cart, :status, :name, :email, :total, :currency, :expires,
+                            :recipient, :street, :number, :complement, :district, :city, :state, :postalCode)
                         """)
+                .param("recipient", address.recipient()).param("street", address.street())
+                .param("number", address.number()).param("complement", address.complement())
+                .param("district", address.district()).param("city", address.city())
+                .param("state", address.state()).param("postalCode", address.postalCode())
                 .param("id", order.id()).param("cart", order.cartId()).param("status", order.status().name())
                 .param("name", order.buyerName()).param("email", order.buyerEmail())
                 .param("total", order.totalMinor()).param("currency", order.currency())
@@ -53,6 +60,17 @@ public class OrderRepository {
     public Optional<Order> lock(UUID id) {
         return jdbc.sql("SELECT " + COLUMNS + " FROM customer_order WHERE id = :id FOR UPDATE").param("id", id)
                 .query(Order.class).optional();
+    }
+
+    /** Empty for orders placed before addresses existed (M3). */
+    public Optional<ShippingAddress> shippingAddress(UUID orderId) {
+        return jdbc.sql("""
+                        SELECT ship_recipient AS recipient, ship_street AS street, ship_number AS number,
+                            ship_complement AS complement, ship_district AS district, ship_city AS city,
+                            ship_state AS state, ship_postal_code AS postal_code
+                        FROM customer_order WHERE id = :id AND ship_street IS NOT NULL
+                        """)
+                .param("id", orderId).query(ShippingAddress.class).optional();
     }
 
     public List<Line> lines(UUID orderId) {

@@ -22,6 +22,11 @@ public final class TestCarts {
     }
 
     public static Map<String, Object> buyer() {
-        return Map.of("buyer", Map.of("name", "Ana Lima", "email", "ana@example.com"));
+        return Map.of("buyer", Map.of("name", "Ana Lima", "email", "ana@example.com"), "shippingAddress", address());
+    }
+
+    public static Map<String, Object> address() {
+        return Map.of("recipient", "Ana Lima", "street", "Rua das Flores", "number", "120", "district", "Centro",
+                "city", "Curitiba", "state", "PR", "postalCode", "80010-000");
     }
 }

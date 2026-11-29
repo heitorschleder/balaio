@@ -155,4 +155,63 @@ class CheckoutTest extends IntegrationTestBase {
         assertThat(api().get().uri("/orders/{id}", UUID.randomUUID()).retrieve().toBodilessEntity()
                 .getStatusCode().value()).isEqualTo(404);
     }
+
+    private static java.util.Map<String, Object> address(java.util.Map<String, Object> overrides) {
+        var address = new java.util.HashMap<String, Object>(java.util.Map.of("recipient", "Ana Lima", "street", "Rua das Flores",
+                "number", "120", "complement", "apto 31", "district", "Centro", "city", "Curitiba", "state", "pr",
+                "postalCode", "80010-000"));
+        overrides.forEach((k, v) -> {
+            if (v == null) {
+                address.remove(k);
+            } else {
+                address.put(k, v);
+            }
+        });
+        return address;
+    }
+
+    private ResponseEntity<JsonNode> checkoutWith(Object shippingAddress) {
+        var coffee = CATALOG.add("Café 500 g", 4590);
+        stock(coffee.id(), 5);
+        UUID cart = newCart(api());
+        setItem(api(), cart, coffee.id(), 1);
+        var body = new java.util.HashMap<String, Object>();
+        body.put("buyer", Map.of("name", "Ana Lima", "email", "ana@example.com"));
+        if (shippingAddress != null) {
+            body.put("shippingAddress", shippingAddress);
+        }
+        return checkout(cart, body);
+    }
+
+    @Test
+    void checkoutKeepsTheShippingAddress() {
+        var response = checkoutWith(address(Map.of()));
+
+        assertThat(response.getStatusCode().value()).isEqualTo(201);
+        JsonNode address = response.getBody().get("shippingAddress");
+        assertThat(address.get("state").asText()).isEqualTo("PR");
+        assertThat(address.get("postalCode").asText()).isEqualTo("80010000");
+        assertThat(address.get("complement").asText()).isEqualTo("apto 31");
+        JsonNode read = getOrder(UUID.fromString(response.getBody().get("id").asText()));
+        assertThat(read.get("shippingAddress")).isEqualTo(address);
+    }
+
+    @Test
+    void checkoutNeedsAValidAddress() {
+        assertThat(checkoutWith(null).getStatusCode().value()).isEqualTo(422);
+        assertThat(checkoutWith(address(Map.of("state", "XX"))).getStatusCode().value()).isEqualTo(422);
+        assertThat(checkoutWith(address(Map.of("postalCode", "8001-000"))).getStatusCode().value()).isEqualTo(422);
+        var noStreet = new java.util.HashMap<String, Object>();
+        noStreet.put("street", null);
+        assertThat(checkoutWith(address(noStreet)).getStatusCode().value()).isEqualTo(422);
+    }
+
+    @Test
+    void recipientDefaultsToBuyer() {
+        var noRecipient = new java.util.HashMap<String, Object>();
+        noRecipient.put("recipient", null);
+        var response = checkoutWith(address(noRecipient));
+        assertThat(response.getStatusCode().value()).isEqualTo(201);
+        assertThat(response.getBody().get("shippingAddress").get("recipient").asText()).isEqualTo("Ana Lima");
+    }
 }

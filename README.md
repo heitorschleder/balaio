@@ -195,6 +195,7 @@ Catalog (`:8420`):
 | `GET /products/{id}` | anyone | Active products only |
 | `GET /categories` | anyone | |
 | `GET /sellers/{slug}` | anyone | Name and active product count |
+| `GET /seller/me` | seller | The key's own seller: id, slug, name, active product count |
 | `POST /seller/products` | seller | `409 duplicate-sku` names the existing product |
 | `GET /seller/products` | seller | `status`, `page`, `size` |
 | `GET /seller/products/{id}` | seller | Returns an `ETag` |

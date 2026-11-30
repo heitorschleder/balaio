@@ -1,4 +1,4 @@
-// spring-outbox-idempotency-starter, vendored as source (see VENDORED.md and docs/adr/0007).
+// spring-outbox-idempotency-starter, vendored as source (see VENDORED.md and docs/adr/0008).
 plugins {
     `java-library`
     id("io.spring.dependency-management") version "1.1.7"

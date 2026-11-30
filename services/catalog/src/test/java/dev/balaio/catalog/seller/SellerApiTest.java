@@ -96,6 +96,22 @@ class SellerApiTest extends IntegrationTestBase {
     }
 
     @Test
+    void sellerReadsOwnProfile() {
+        var seller = TestSellers.create(api());
+        var me = api().get().uri("/seller/me").header("Authorization", seller.bearer())
+                .retrieve().toEntity(JsonNode.class);
+        assertThat(me.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(me.getBody().get("id").asText()).isEqualTo(seller.id().toString());
+        assertThat(me.getBody().get("slug").asText()).isEqualTo(seller.slug());
+        assertThat(me.getBody().get("name").asText()).isEqualTo("Loja " + seller.slug());
+        assertThat(me.getBody().get("activeProducts").asLong()).isZero();
+
+        var anonymous = api().get().uri("/seller/me").retrieve().toEntity(JsonNode.class);
+        assertThat(anonymous.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(anonymous.getBody().get("type").asText()).endsWith("/unauthenticated");
+    }
+
+    @Test
     void adminChecksTheTokenBeforeTheBody() {
         var response = createSeller(null, "{\"slug\":\"X\"}");
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);

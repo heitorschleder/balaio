@@ -1,11 +1,12 @@
-# 0007 - Order events over Kafka, through a vendored outbox
+# 0008 - Order events over Kafka, through a vendored outbox
 
 - Status: proposed
 - Date: 2026-11-29
+- Numbered 0007 until the M4 merge took 0006; the Flyway migration comments still say 0007.
 
 ## Context and problem
 
-A paid order has to become shipments in a separate service (ADR 0008). The orders service must not
+A paid order has to become shipments in a separate service (ADR 0009). The orders service must not
 lose that fact if shipping or the broker is down. It must not confirm an order that ships twice, and it
 must not ship an order whose payment rolled back. Later consumers are already planned: notifications,
 and the Assist copilot, which reads order history.

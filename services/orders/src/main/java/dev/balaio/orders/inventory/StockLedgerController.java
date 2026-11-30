@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Operator API for the stock ledger: read a product's stock and adjust it by a number of units (ADR 0006). */
+/** Operator API for the stock ledger: read a product's stock and adjust it by a number of units (ADR 0007). */
 @RestController
 class StockLedgerController {
 

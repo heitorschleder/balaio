@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * Domain events about orders, queued in the transactional outbox so they exist exactly when the state
- * change they describe commits. The relay of the vendored starter publishes them to Kafka (ADR 0007).
+ * change they describe commits. The relay of the vendored starter publishes them to Kafka (ADR 0008).
  */
 @Component
 public class OrderEvents {

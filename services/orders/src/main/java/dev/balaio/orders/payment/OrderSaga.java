@@ -9,6 +9,7 @@ import dev.balaio.orders.order.OrderStatus;
 import dev.vintem.sdk.model.Payment;
 import dev.vintem.sdk.model.PaymentMethod;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -95,11 +96,20 @@ public class OrderSaga {
 
     /** Marks an attempt that vintem refused outright (a 4xx other than a conflict): nothing was charged. */
     public void fail(UUID attemptId, String reason) {
+        fail(attemptId, reason, null);
+    }
+
+    /**
+     * Marks an attempt failed, unless it changed after {@code readAt} (the buyer resent it in the
+     * meantime, so it may be on its way to vintem right now). Null fails it whenever it is still SUBMITTED.
+     */
+    public void fail(UUID attemptId, String reason, Instant readAt) {
         UUID orderId = attempts.find(attemptId).orElseThrow().orderId();
         tx.executeWithoutResult(status -> {
             Order order = orders.lock(orderId).orElseThrow();
             PaymentAttempt attempt = attempts.lock(attemptId);
-            if (attempt.status() != AttemptStatus.SUBMITTED) {
+            if (attempt.status() != AttemptStatus.SUBMITTED
+                    || (readAt != null && attempt.updatedAt().isAfter(readAt))) {
                 return;
             }
             attempts.update(attemptId, null, AttemptStatus.FAILED, reason, null, null, null);

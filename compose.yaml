@@ -59,7 +59,7 @@ services:
       retries: 40
 
   # Single Kafka broker in KRaft mode (no ZooKeeper). Carries order events from orders to shipping
-  # (ADR 0007). Not published to the host.
+  # (ADR 0008). Not published to the host.
   kafka:
     image: apache/kafka:3.9.1
     environment:
@@ -178,6 +178,22 @@ services:
       interval: 3s
       timeout: 3s
       retries: 40
+
+  # Storefront and seller dashboard. Only this app talks to the browser; it calls catalog and orders
+  # from the server (ADR 0006). Published on the loopback interface only.
+  web:
+    build:
+      context: apps/web
+    environment:
+      CATALOG_URL: http://catalog:8080
+      ORDERS_URL: http://orders:8080
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8423}:3000"
+    depends_on:
+      catalog:
+        condition: service_healthy
+      orders:
+        condition: service_healthy
 
 volumes:
   postgres-data:

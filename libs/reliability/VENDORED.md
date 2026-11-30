@@ -3,7 +3,7 @@
 This directory is a copy of the starter from the `spring-outbox-idempotency-starter` repository, which is
 not published to any package registry. It gives the orders service its transactional outbox and
 idempotent admin writes, and the shipping service its inbox. See
-[ADR 0007](../../docs/adr/0007-order-events-over-kafka.md) and, for why the code is vendored,
+[ADR 0008](../../docs/adr/0008-order-events-over-kafka.md) and, for why the code is vendored,
 [ADR 0004](../../docs/adr/0004-vendored-payments-sdk.md).
 
 - Source: `heitorschleder/spring-outbox-idempotency-starter`, directory `starter/src/main`

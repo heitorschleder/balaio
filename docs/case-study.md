@@ -170,11 +170,11 @@ failing captures, a request held mid-flight.
 | One charge per click | `CardPaymentTest.doubleClickInParallel` | The same key twice at once: one charge, one capture |
 | Lost response | `PaymentRecoveryTest.lostAuthorizeResponseIsFoundByDescription` | Vintém authorizes, the answer is lost; the reconciler finds the payment and completes the order |
 | Vintém down | `CardPaymentTest.vintemDownGives503ThenSameKeySucceeds` | `503`, then the same key confirms the order with one charge |
-| Late payment undone | `OrderSagaTest.paidOnCancelledOrderAsksForRefund`, `ExpiryTest.authorizedAttemptOnExpiredOrderIsVoided` | A Pix paid or a card authorized after expiry is refunded or voided |
+| Late payment undone | `PaymentRecoveryTest.pixThatLandedBeforeTheOrderWasCancelledIsFoundNotCreated`, `ExpiryTest.authorizedAttemptOnExpiredOrderIsVoided` | A Pix paid after the order was cancelled is refunded; a card authorized after expiry is voided |
 | One event per paid order | `OrderEventsTest.paidOrderPublishesOneConfirmedEvent` | On a real Kafka |
 | Redelivery is harmless | `ShipmentCreationTest.duplicateDeliveryCreatesOnce` | The same event twice creates one set of shipments |
 | One courier per package | `CourierFlowTest.parallelClaimsHaveOneWinner` | 8 couriers claim one package at once: one wins |
-| Out-of-order GPS | `PositionTest.resentAndOutOfOrderBatches` | Resent and late batches; the newest recorded point is the position |
+| Out-of-order GPS | `PositionTest.resentAndOutOfOrderBatches` | Resent and out-of-order batches add no duplicates |
 | The street stays private | `TrackingApiTest.publicViewHidesAddress` | The public view has city and state only |
 
 The web app has Vitest unit tests and a Playwright suite against the running stack: a declined card
@@ -185,8 +185,9 @@ offline, after a restart and with lost answers, plus a Playwright suite that dri
 ## What review caught
 
 Each pull request got an independent AI review. Most findings were fixed on the branch before
-merge, each with a test that failed first. The reconciler findings in the first item came after the
-saga had merged and went into a follow-up pull request. These are the ones that mattered:
+merge, each with a test or check that failed first. The first three below were raised on the saga's
+pull request as minor findings, deferred, and fixed in a follow-up pull request. These are the ones
+that mattered:
 
 - **One bad order stopped every reconciler pass, and two code paths locked stock in different
   orders.** The reconciler caught only Vintém errors, so a database error from one order's
@@ -220,12 +221,13 @@ saga had merged and went into a follow-up pull request. These are the ones that 
   `TrackingSessionsTest.connectionRacingTheLastStatusChangeIsStillClosed`.
 - **Any courier could list every waiting package's tracking code.** Since the code follows the
   package live, that exposed every buyer's position once picked up. The available list now shows the
-  seller and the district only. Test: `CourierFlowTest.releaseReturnsToPool` asserts the list has no
+  seller and the destination district, with no street and no tracking code. Test: `CourierFlowTest.releaseReturnsToPool` asserts the list has no
   `street` and no `trackingCode`.
 
 The first finding is the one I would bring up in an interview. Locking rows in a fixed order is the
 textbook fix for deadlocks, and the code did sort. It sorted by a different order than the database.
-Only a test that ran both paths at once on real Postgres caught it.
+The test that caught it holds a row lock from a second connection and checks which row each path
+tries to take next, on real Postgres.
 
 ## Limits and next steps
 
@@ -243,6 +245,8 @@ Only a test that ran both paths at once on real Postgres caught it.
 - **The resend fix relies on timing.** The 30 s grace has to be longer than the SDK's longest create
   call (about 11 s with retries). Nothing in the code ties the two together, so a larger SDK timeout
   could reopen the race.
+- **A test gap on positions.** No test yet sends a newer point before an older one in a later
+  batch, so "newest recorded, not last received" rests on the query, not on a test.
 - **Sandbox GPS runs only while the app is open** on the shipment screen. A real courier app needs a
   background location task ([ADR 0010](adr/0010-courier-app.md)).
 
@@ -251,8 +255,7 @@ Only a test that ran both paths at once on real Postgres caught it.
 The code was written by AI (Claude Code) working from plans, under my direction and review. Each
 feature has its plan in [`docs/plans/`](plans/), and its pull request lists the decisions and how to
 review them. An independent AI review read each pull request. Findings it raised before merge were
-fixed on the branch; the reconciler findings that came later went into a follow-up pull request,
-listed above.
+fixed on the branch, or, when deferred as minor, in a follow-up pull request, as listed above.
 
 ---
 

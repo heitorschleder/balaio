@@ -33,13 +33,13 @@ Para uma leitura em inglês, com as decisões e o que a revisão pegou, veja o
 
 Como apresentar o Balaio numa entrevista, nesta ordem:
 
-1. **O problema (30 s).** Três partes que não dividem banco: o estoque, o pagamento num serviço
+1. **O problema (30 s).** Três partes que não compartilham um banco de dados: o estoque, o pagamento num serviço
    externo e quem entrega. A última unidade vende uma vez, o comprador paga uma vez, e o pedido pago
    nunca se perde a caminho da entrega.
 2. **Estoque (45 s).** Reservar é um `UPDATE` condicional na transação do pedido: dez checkouts para
    três unidades dão três pedidos. Por que o estoque ficou no `orders` (ADR 0007).
 3. **Pagamento (90 s).** A saga: chaves de idempotência derivadas da tentativa, transações curtas,
-   o reconciliador que acha pelo texto da descrição um pagamento cuja resposta se perdeu. Termine com
+   o reconciliador, que acha pela descrição um pagamento cuja resposta se perdeu. Termine com
    o bug da ordem dos UUIDs (seção "O que a revisão pegou").
 4. **Do pedido à entrega (60 s).** Outbox na transação que confirma, Kafka, inbox no `shipping`. Kafka
    fora do ar: o pagamento funciona e as entregas aparecem uns 7 s depois que ele volta.
@@ -195,8 +195,9 @@ mesmo estado.
 que o `claimDue` compara. O relógio da JVM e o do container podiam divergir alguns milissegundos, e
 "vencido agora" deixava de estar vencido.
 
-**O que a revisão pegou (M2F).** Estes problemas apareceram numa revisão depois do merge da saga e
-foram corrigidos num PR de acompanhamento, cada um com um teste que falhava antes:
+**O que a revisão pegou (M2F).** A revisão do PR da saga apontou estes problemas como menores. Eles
+ficaram para depois e foram corrigidos num PR de acompanhamento (balaio#4), cada um com um teste que
+falhava antes:
 - **Um pedido ruim travava o reconciliador.** Ele só tratava erro do Vintém. Um erro de banco no
   cancelamento de um pedido (um deadlock, por exemplo) encerrava a rodada antes das capturas e
   estornos, e isso se repetia em toda rodada. Agora cada expiração e cada tentativa roda no seu
@@ -206,7 +207,8 @@ foram corrigidos num PR de acompanhamento, cada um com um teste que falhava ante
   ordem de produto, como o checkout. Não bastou: o checkout ordenava com `UUID.compareTo` do Java, que
   compara dois `long` com sinal, e o Postgres compara os bytes. Um UUID que começa com `8`–`f` vem
   antes no Java e depois no Postgres. Os dois caminhos ainda travavam em ordens diferentes, e só o
-  teste novo, rodando os dois ao mesmo tempo, mostrou isso. O checkout agora ordena pela string do
+  teste novo mostrou isso: ele segura o lock de uma linha por outra conexão e confere qual linha cada
+  caminho tenta pegar em seguida. O checkout agora ordena pela string do
   UUID, que é a ordem do Postgres.
 - **Reenvio contra desistência.** O reconciliador podia marcar uma tentativa como "nunca enviada" no
   instante em que o comprador reenviava a mesma chave. O Vintém autorizava uma tentativa já `FAILED`,

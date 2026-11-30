@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { done, failed, formText, fromError, type ActionResult } from "@/lib/action-result";
+import { ADDRESS_FIELDS, parseAddress } from "@/lib/address";
 import { MAX_QUANTITY, quantityAfterAdding } from "@/lib/cart";
 import { currentCart, rememberCart } from "@/lib/cart-cookie";
 import * as orders from "@/lib/orders";
@@ -69,19 +70,29 @@ export async function removeLine(productId: string): Promise<ActionResult> {
   }
 }
 
+export type CheckoutField = "name" | "email" | (typeof ADDRESS_FIELDS)[number];
+
 export interface CheckoutState {
   error: string | null;
-  fields: { name: string; email: string };
+  /** What the shopper typed, given back so a refusal does not empty the form. */
+  fields: Partial<Record<CheckoutField, string>>;
+  /** Bumped on every refusal so the form remounts with the fields above (a reset would empty the select). */
+  revision?: number;
 }
 
 /**
  * Places the order and opens it to pay. The cookie keeps pointing at the checked-out cart, so the
  * cart page links back to the order; the next add starts a new cart.
  */
-export async function checkout(_previous: CheckoutState, form: FormData): Promise<CheckoutState> {
-  const fields = { name: formText(form, "name"), email: formText(form, "email") };
-  if (!fields.name || fields.name.length > 120) return { error: "Enter your name (up to 120 characters).", fields };
-  if (!EMAIL.test(fields.email) || fields.email.length > 254) return { error: "Enter a valid email address.", fields };
+export async function checkout(previous: CheckoutState, form: FormData): Promise<CheckoutState> {
+  const refused = (error: string | null): CheckoutState => ({ error, fields, revision: (previous.revision ?? 0) + 1 });
+  const buyer = { name: formText(form, "name"), email: formText(form, "email") };
+  const fields: CheckoutState["fields"] = { ...buyer };
+  for (const name of ADDRESS_FIELDS) fields[name] = formText(form, name);
+  if (!buyer.name || buyer.name.length > 120) return refused("Enter your name (up to 120 characters).");
+  if (!EMAIL.test(buyer.email) || buyer.email.length > 254) return refused("Enter a valid email address.");
+  const address = parseAddress(form);
+  if (!address.ok) return refused(address.error);
 
   let orderId: string;
   try {
@@ -89,13 +100,13 @@ export async function checkout(_previous: CheckoutState, form: FormData): Promis
     if (state.kind === "checked-out") {
       orderId = state.orderId;
     } else if (state.kind === "open") {
-      orderId = (await orders.checkout(state.cart.id, fields)).id;
+      orderId = (await orders.checkout(state.cart.id, buyer, address.address)).id;
     } else {
-      return { error: "Your cart is empty. Add a product before checking out.", fields };
+      return refused("Your cart is empty. Add a product before checking out.");
     }
   } catch (error) {
     const result = fromError(error);
-    return { error: result.status === "error" ? result.message : null, fields };
+    return refused(result.status === "error" ? result.message : null);
   }
   revalidatePath("/", "layout");
   redirect(`/orders/${orderId}`);

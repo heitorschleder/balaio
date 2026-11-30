@@ -9,8 +9,9 @@ locking, and Portuguese full-text search with filters and facets on OpenSearch. 
 has carts, checkout with stock reservations, and payment by card or Pix through the Vintém payments
 sandbox, run as a saga that confirms the order or compensates. Stock has a movement ledger. The
 shipping service turns paid orders into one shipment per seller. Couriers claim, pick up and deliver
-them, and buyers follow them live over a WebSocket. The storefront, the seller dashboard and the
-courier app come next.
+them, and buyers follow them live over a WebSocket. The courier app (React Native with Expo) does the
+courier's side from a phone, with sandbox GPS and an offline queue for positions. The storefront and
+the seller dashboard come next.
 
 ## Architecture
 
@@ -18,6 +19,7 @@ courier app come next.
 services/catalog   Spring Boot 3.5, Java 21, Postgres 16, Flyway, OpenSearch 2.19
 services/orders    Spring Boot 3.5, Java 21, Postgres 16, Flyway, Vintém Java SDK, Kafka producer (outbox)
 services/shipping  Spring Boot 3.5, Java 21, Postgres 16, Flyway, Kafka consumer (inbox), WebSocket
+apps/courier       React Native, Expo SDK 58, TypeScript: the courier app (ADR 0009)
 libs/vintem-sdk    the Vintém SDK, vendored as source (ADR 0004)
 libs/reliability   spring-outbox-idempotency-starter, vendored as source (ADR 0007)
 ```
@@ -44,6 +46,7 @@ answers 503, and the backlog drains when it comes back.
 - [ADR 0006](docs/adr/0006-inventory-stays-in-orders.md): stock stays in orders, with a movement ledger
 - [ADR 0007](docs/adr/0007-order-events-over-kafka.md): order events over Kafka, through a vendored outbox
 - [ADR 0008](docs/adr/0008-shipments-and-live-tracking.md): shipments, courier claims and live tracking
+- [ADR 0009](docs/adr/0009-courier-app.md): the courier app, sandbox GPS and the offline position queue
 
 ### Orders and payment
 
@@ -245,6 +248,14 @@ The broker keeps its topics and consumer offsets in the `kafka-data` volume, so 
 and `up` do not lose an event that shipping has not read yet. `scripts/check-kafka-durability.sh`
 checks this: it writes a record, recreates the broker container and expects the record to be there.
 
+### The courier app
+
+[`apps/courier`](apps/courier/README.md) does the same steps from a phone. Start it with
+`cd apps/courier && npm ci && npm start` (Node 22.13+), open it in a simulator or the browser, and sign
+in with the sample courier key. Claim the package in Available, confirm pickup, and the app sends a
+sandbox GPS point every 5 seconds. The tracking socket above receives each one. Points recorded
+without a connection wait on the phone and go out when it is back.
+
 ### Stock
 
 Receive or write off units with an adjustment. Adjustments add to what checkouts left, so they never
@@ -333,6 +344,10 @@ Stock: the ledger of an order's life, replayed and refused adjustments, and one 
 paid order on a real Kafka. For shipping: redelivered and malformed events, eight couriers claiming
 one package (one wins), resent and out-of-order GPS batches, the public view hiding the address, and
 the WebSocket feed from snapshot to the close after delivery.
+
+The courier app has its own checks, run from `apps/courier`: `npm run lint && npm run typecheck && npm test`
+(Jest screen tests with a fake API, plus the position queue offline, after a restart and with lost
+answers), and `npm run e2e`, which drives the web build against compose (see its README).
 
 ## Decisions
 

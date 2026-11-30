@@ -20,6 +20,7 @@ if ! command -v ffmpeg >/dev/null 2>&1; then
   exit 3
 fi
 
+mkdir -p "$(dirname "$output")"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 

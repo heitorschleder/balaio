@@ -23,6 +23,13 @@ else
   fail "conversion exited $?: $(cat "$tmp/err")"
 fi
 
+# Creates the output directory when it does not exist yet (a fresh clone has no docs/images).
+if bash "$script" "$tmp/in.webm" "$tmp/new/dir/out.gif" 320 5 2>"$tmp/err" && [ -s "$tmp/new/dir/out.gif" ]; then
+  pass "creates the output directory"
+else
+  fail "missing output directory: $(cat "$tmp/err")"
+fi
+
 # A missing input exits 2 and says so.
 bash "$script" "$tmp/nope.webm" "$tmp/x.gif" 2>"$tmp/err"
 code=$?

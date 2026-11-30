@@ -11,8 +11,11 @@ export type SandboxGps = {
   pending: number;
   /** Device time of the newest point the service accepted in this session. */
   lastSentAt: Date | null;
-  /** `offline` after a flush that could not reach the service, until one gets through. */
-  state: 'idle' | 'offline';
+  /**
+   * `offline` after a flush that could not reach the service, until one gets through; `rejected` when
+   * the service refused points as invalid (the phone's clock is the usual cause).
+   */
+  state: 'idle' | 'offline' | 'rejected';
   /** Sends whatever is queued now (before delivering, for instance). */
   flush: () => Promise<FlushResult | 'error'>;
 };
@@ -26,7 +29,14 @@ const SANDBOX_ACCURACY_M = 8;
  */
 export function useSandboxGps(
   shipment: CourierShipment | null,
-  { intervalMs = 5000 }: { intervalMs?: number } = {},
+  {
+    intervalMs = 5000,
+    onClosed,
+  }: {
+    intervalMs?: number;
+    /** The service says the package is no longer on its way for this courier: recording has stopped. */
+    onClosed?: () => void;
+  } = {},
 ): SandboxGps {
   const queue = usePositionQueue();
   const { handleError } = useSession();
@@ -34,6 +44,11 @@ export function useSandboxGps(
   const [lastSentAt, setLastSentAt] = useState<Date | null>(null);
   const [state, setState] = useState<SandboxGps['state']>('idle');
   const newestQueued = useRef<string | null>(null);
+  const closed = useRef(false);
+  const onClosedRef = useRef(onClosed);
+  useEffect(() => {
+    onClosedRef.current = onClosed;
+  }, [onClosed]);
 
   const id = shipment?.id ?? null;
   const onTheWay = shipment?.status === 'PICKED_UP';
@@ -47,7 +62,11 @@ export function useSandboxGps(
       if (result === 'sent' && newestQueued.current) {
         setLastSentAt(new Date(newestQueued.current));
       }
-      setState(result === 'offline' ? 'offline' : 'idle');
+      setState(result === 'offline' || result === 'rejected' ? result : 'idle');
+      if (result === 'closed' && !closed.current) {
+        closed.current = true; // stops the timer below; the screen reloads to show the real state
+        onClosedRef.current?.();
+      }
       return result;
     } catch (e) {
       handleError(e);
@@ -66,7 +85,12 @@ export function useSandboxGps(
   useEffect(() => {
     if (!id || pickedUpAt === null || Number.isNaN(pickedUpAt)) return;
     const route = sandboxRoute(id, destinationState);
+    closed.current = false;
     const timer = setInterval(() => {
+      if (closed.current) {
+        clearInterval(timer);
+        return;
+      }
       const now = Date.now();
       const at = route(Math.floor((now - pickedUpAt) / intervalMs));
       const recordedAt = new Date(now).toISOString();

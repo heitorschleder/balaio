@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { useLocalSearchParams } from 'expo-router';
 
 import { ApiError, NetworkError } from '../api/client';
@@ -140,5 +140,56 @@ describe('ShipmentScreen', () => {
     await render(withSession(<ShipmentScreen />, { client }));
 
     expect(await screen.findByText('This package is no longer assigned to you.')).toBeTruthy();
+  });
+
+  it('leaves the old view when a reload finds the package is no longer mine', async () => {
+    const client = fakeClient({
+      get: jest.fn().mockResolvedValueOnce(shipment()).mockRejectedValue(new ApiError(404, 'not-found', 'x')),
+      pickUp: jest.fn().mockRejectedValue(new ApiError(404, 'not-found', 'x')),
+    });
+    await render(withSession(<ShipmentScreen />, { client }));
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Confirm pickup' }));
+
+    expect(await screen.findByRole('button', { name: 'Back to deliveries' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Confirm pickup' })).toBeNull();
+    expect(screen.queryByText('BLX7K2M9P4QR')).toBeNull();
+  });
+
+  it('treats a retried give-back that finds the package gone as done', async () => {
+    const client = fakeClient({
+      get: jest.fn().mockResolvedValue(shipment()),
+      release: jest
+        .fn()
+        .mockRejectedValueOnce(new NetworkError(new TypeError('x')))
+        .mockRejectedValue(new ApiError(404, 'not-found', 'x')),
+    });
+    await render(withSession(<ShipmentScreen />, { client }));
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Give back' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Give back' }));
+
+    expect(router.back).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the real state when the shipment is closed while on the way', async () => {
+    jest.useFakeTimers();
+    try {
+      const client = fakeClient({
+        get: jest
+          .fn()
+          .mockResolvedValueOnce(shipment({ status: 'PICKED_UP', updatedAt: new Date().toISOString() }))
+          .mockResolvedValue(shipment({ status: 'DELIVERED' })),
+        sendPositions: jest.fn().mockRejectedValue(new ApiError(409, 'invalid-transition', 'x')),
+      });
+      await render(withSession(<ShipmentScreen />, { client }));
+      await screen.findByText('Sandbox GPS · simulated route');
+
+      await act(async () => jest.advanceTimersByTimeAsync(5000));
+
+      expect(await screen.findByText(/^Delivered at/)).toBeTruthy();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

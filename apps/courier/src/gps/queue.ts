@@ -12,9 +12,11 @@ export type QueueStorage = {
  * - `sent`: everything queued was accepted (or dropped as invalid);
  * - `empty`: nothing to send;
  * - `offline`: no answer or a server error, points kept for the next try;
- * - `closed`: the shipment is no longer on its way for this courier, its points were dropped.
+ * - `closed`: the shipment is no longer on its way for this courier, its points were dropped;
+ * - `rejected`: the server refused at least one batch as invalid (422, e.g. a phone clock far ahead);
+ *   those points were dropped, the rest was sent.
  */
-export type FlushResult = 'sent' | 'empty' | 'offline' | 'closed';
+export type FlushResult = 'sent' | 'empty' | 'offline' | 'closed' | 'rejected';
 
 export type PositionQueueOptions = {
   storage: QueueStorage;
@@ -81,10 +83,11 @@ export function createPositionQueue({ storage, send, now = Date.now }: PositionQ
 
   async function drain(shipmentId: string): Promise<FlushResult> {
     let sentAny = false;
+    let rejected = false;
     for (;;) {
       const batch = await nextBatch(shipmentId);
       if (batch.length === 0) {
-        return sentAny ? 'sent' : 'empty';
+        return rejected ? 'rejected' : sentAny ? 'sent' : 'empty';
       }
       try {
         await send(shipmentId, batch);
@@ -100,9 +103,10 @@ export function createPositionQueue({ storage, send, now = Date.now }: PositionQ
           throw e; // 401 and anything unexpected belong to the caller
         }
         // 422: the server will refuse this batch every time; drop it instead of blocking the rest.
+        rejected = true;
       }
       await remove(shipmentId, batch);
-      sentAny = true;
+      sentAny = sentAny || !rejected;
     }
   }
 

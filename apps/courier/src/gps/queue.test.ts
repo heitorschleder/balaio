@@ -103,7 +103,7 @@ describe('position queue', () => {
     expect(await queue.pending('s1')).toBe(0);
   });
 
-  it('drops a batch the server refuses as invalid and sends the rest', async () => {
+  it('drops a batch the server refuses as invalid, sends the rest and reports the refusal', async () => {
     const send = jest
       .fn()
       .mockRejectedValueOnce(new ApiError(422, 'validation', 'positions[0] is not valid'))
@@ -113,7 +113,7 @@ describe('position queue', () => {
       await queue.enqueue('s1', point(200 - i));
     }
 
-    await expect(queue.flush('s1')).resolves.toBe('sent');
+    await expect(queue.flush('s1')).resolves.toBe('rejected');
     expect(send).toHaveBeenCalledTimes(2);
     expect(await queue.pending('s1')).toBe(0);
   });

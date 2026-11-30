@@ -32,13 +32,17 @@ export function ShipmentScreen() {
   const { handleError } = useSession();
   const load = useCallback(() => client.get(id), [client, id]);
   const { data: shipment, error, failure, loading, reload, setData } = useRemote(load);
-  const gps = useSandboxGps(shipment);
+  const gps = useSandboxGps(shipment, { onClosed: () => void reload() });
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [choosingReason, setChoosingReason] = useState(false);
 
   /** Runs one step. Steps are idempotent on the server, so after a lost answer the courier just presses again. */
-  async function step(action: () => Promise<CourierShipment>, after?: (s: CourierShipment) => void) {
+  async function step(
+    action: () => Promise<CourierShipment>,
+    after?: (s: CourierShipment) => void,
+    { goneIsDone = false }: { goneIsDone?: boolean } = {},
+  ) {
     if (busy) return;
     setBusy(true);
     setNotice(null);
@@ -48,7 +52,9 @@ export function ShipmentScreen() {
       setChoosingReason(false);
       after?.(next);
     } catch (e) {
-      if (e instanceof ApiError && (e.status === 409 || e.status === 404)) {
+      if (goneIsDone && e instanceof ApiError && e.status === 404) {
+        router.back(); // e.g. a give-back whose first answer was lost: the package is already released
+      } else if (e instanceof ApiError && (e.status === 409 || e.status === 404)) {
         setNotice(e.status === 404 ? NOT_YOURS : e.message);
         await reload();
       } else {
@@ -60,15 +66,16 @@ export function ShipmentScreen() {
   }
 
   if (loading && !shipment) return <Loading label="Loading shipment" />;
+  // Checked before the data: after a 404 the last loaded view is stale and its buttons would only fail.
+  if (failure instanceof ApiError && failure.status === 404) {
+    return (
+      <View style={styles.page}>
+        <Notice tone="warning">{NOT_YOURS}</Notice>
+        <Button label="Back to deliveries" variant="secondary" onPress={() => router.replace('/')} />
+      </View>
+    );
+  }
   if (!shipment) {
-    if (failure instanceof ApiError && failure.status === 404) {
-      return (
-        <View style={styles.page}>
-          <Notice tone="warning">{NOT_YOURS}</Notice>
-          <Button label="Back to deliveries" variant="secondary" onPress={() => router.replace('/')} />
-        </View>
-      );
-    }
     return <LoadError message={error ?? 'The shipment could not be loaded.'} onRetry={() => void reload()} />;
   }
   const mineStill = shipment.status !== 'READY_FOR_PICKUP';
@@ -110,7 +117,7 @@ export function ShipmentScreen() {
             label="Give back"
             variant="secondary"
             disabled={busy}
-            onPress={() => void step(() => client.release(shipment.id), () => router.back())}
+            onPress={() => void step(() => client.release(shipment.id), () => router.back(), { goneIsDone: true })}
           />
           <Text style={styles.muted}>Give the package back if you cannot collect it; another courier can then claim it.</Text>
         </View>
@@ -179,7 +186,9 @@ function failureText(reason: FailureReason | undefined): string {
 
 function GpsPanel({ gps }: { gps: SandboxGps }) {
   let status: string;
-  if (gps.pending > 0 && gps.state === 'offline') {
+  if (gps.state === 'rejected') {
+    status = "The shipping service refused the last points. Check the phone's date and time.";
+  } else if (gps.pending > 0 && gps.state === 'offline') {
     status = `${plural(gps.pending, 'point', 'points')} waiting for connection`;
   } else if (gps.lastSentAt) {
     status = `Last point sent ${timeOfDay(gps.lastSentAt, true)}`;

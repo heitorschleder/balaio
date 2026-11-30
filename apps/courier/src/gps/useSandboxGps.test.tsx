@@ -2,15 +2,15 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, render, screen } from '@testing-library/react-native';
 import { Text } from 'react-native';
 
-import { NetworkError } from '../api/client';
+import { ApiError, NetworkError } from '../api/client';
 import type { CourierShipment } from '../api/types';
 import { fakeClient, shipment, withSession } from '../test/fakes';
 import { useSandboxGps } from './useSandboxGps';
 
 const PICKED_UP_AT = Date.parse('2026-11-29T22:00:00.000Z');
 
-function Probe({ value }: { value: CourierShipment }) {
-  const gps = useSandboxGps(value, { intervalMs: 5000 });
+function Probe({ value, onClosed }: { value: CourierShipment; onClosed?: () => void }) {
+  const gps = useSandboxGps(value, { intervalMs: 5000, onClosed });
   return (
     <Text>
       {`${gps.state} pending=${gps.pending} last=${gps.lastSentAt ? gps.lastSentAt.toISOString() : 'none'}`}
@@ -81,5 +81,31 @@ describe('useSandboxGps', () => {
     const early = client.sendPositions.mock.calls[0][1][0];
 
     expect(late.lat === early.lat && late.lng === early.lng).toBe(false);
+  });
+
+  it('stops recording and reports it when the shipment was closed elsewhere', async () => {
+    const onClosed = jest.fn();
+    const client = fakeClient({ sendPositions: jest.fn().mockRejectedValue(new ApiError(409, 'invalid-transition', 'x')) });
+    const onTheWay = shipment({ status: 'PICKED_UP', updatedAt: new Date(PICKED_UP_AT).toISOString() });
+    await render(withSession(<Probe value={onTheWay} onClosed={onClosed} />, { client }));
+
+    await tick();
+    await tick();
+    await tick();
+
+    expect(client.sendPositions).toHaveBeenCalledTimes(1);
+    expect(onClosed).toHaveBeenCalledTimes(1);
+  });
+
+  it('says so when the server refuses the points', async () => {
+    const client = fakeClient({
+      sendPositions: jest.fn().mockRejectedValue(new ApiError(422, 'validation', 'recordedAt must be within the last 24 hours')),
+    });
+    const onTheWay = shipment({ status: 'PICKED_UP', updatedAt: new Date(PICKED_UP_AT).toISOString() });
+    await render(withSession(<Probe value={onTheWay} />, { client }));
+
+    await tick();
+
+    expect(screen.getByText('rejected pending=0 last=none')).toBeTruthy();
   });
 });

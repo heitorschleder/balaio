@@ -1,0 +1,96 @@
+import { describe, expect, it } from "vitest";
+import { applyMessage, isTrackingCode, nextStep, trackingSocketUrl } from "./tracking";
+import type { TrackingView } from "./types";
+
+const view = (overrides: Partial<TrackingView> = {}): TrackingView => ({
+  trackingCode: "BLKXURZSEVBK",
+  status: "PICKED_UP",
+  sellerName: "Casa Aroma (sample)",
+  destination: { city: "Curitiba", state: "PR" },
+  items: [{ title: "Café", quantity: 2 }],
+  timeline: [],
+  updatedAt: "2026-11-30T12:00:00Z",
+  ...overrides,
+});
+
+const point = (recordedAt: string) => ({ lat: -25.4284, lng: -49.2733, accuracyM: 12, recordedAt });
+
+describe("applyMessage", () => {
+  it("takes a newer snapshot or status", () => {
+    const newer = view({ status: "DELIVERED", updatedAt: "2026-11-30T12:05:00Z" });
+    expect(applyMessage(view(), JSON.stringify({ type: "status", shipment: newer }))).toEqual(newer);
+    expect(applyMessage(view(), JSON.stringify({ type: "snapshot", shipment: newer }))).toEqual(newer);
+  });
+
+  it("keeps the current view when a status arrives older than it (pushed before the snapshot)", () => {
+    const current = view({ status: "PICKED_UP", updatedAt: "2026-11-30T12:05:00Z" });
+    const older = view({ status: "ASSIGNED", updatedAt: "2026-11-30T12:01:00Z" });
+    expect(applyMessage(current, JSON.stringify({ type: "snapshot", shipment: older }))).toBe(current);
+  });
+
+  it("moves the position only forward and only while the package is on its way", () => {
+    const at = view({ currentPosition: point("2026-11-30T12:01:00Z") });
+    const moved = applyMessage(at, JSON.stringify({ type: "position", position: point("2026-11-30T12:02:00Z") }));
+    expect(moved.currentPosition?.recordedAt).toBe("2026-11-30T12:02:00Z");
+
+    expect(applyMessage(moved, JSON.stringify({ type: "position", position: point("2026-11-30T12:00:30Z") }))).toBe(moved);
+
+    const delivered = view({ status: "DELIVERED" });
+    expect(applyMessage(delivered, JSON.stringify({ type: "position", position: point("2026-11-30T12:03:00Z") }))).toBe(
+      delivered,
+    );
+  });
+
+  it("sets the first position", () => {
+    const next = applyMessage(view(), JSON.stringify({ type: "position", position: point("2026-11-30T12:02:00Z") }));
+    expect(next.currentPosition).toEqual(point("2026-11-30T12:02:00Z"));
+  });
+
+  it("ignores messages it cannot read", () => {
+    const current = view();
+    expect(applyMessage(current, "not json")).toBe(current);
+    expect(applyMessage(current, JSON.stringify({ type: "hello" }))).toBe(current);
+    expect(applyMessage(current, JSON.stringify({ type: "status" }))).toBe(current);
+    expect(applyMessage(current, JSON.stringify({ type: "position", position: { lat: "x" } }))).toBe(current);
+    expect(applyMessage(current, "null")).toBe(current);
+  });
+
+  it("ignores a view of another package", () => {
+    const current = view();
+    const other = view({ trackingCode: "BLZZZZZZZZZZ", updatedAt: "2026-11-30T13:00:00Z" });
+    expect(applyMessage(current, JSON.stringify({ type: "status", shipment: other }))).toBe(current);
+  });
+});
+
+describe("nextStep", () => {
+  it("stops on an unknown code or a finished package", () => {
+    expect(nextStep({ code: 4404, failures: 1, finished: false })).toEqual({ kind: "stop" });
+    expect(nextStep({ code: 1000, failures: 0, finished: true })).toEqual({ kind: "stop" });
+    expect(nextStep({ code: 1006, failures: 2, finished: true })).toEqual({ kind: "stop" });
+  });
+
+  it("backs off exponentially up to 30 s and polls from the third failure", () => {
+    const step = (failures: number) => nextStep({ code: 1006, failures, finished: false });
+    expect(step(1)).toEqual({ kind: "retry", delayMs: 1000, poll: false });
+    expect(step(2)).toEqual({ kind: "retry", delayMs: 2000, poll: false });
+    expect(step(3)).toEqual({ kind: "retry", delayMs: 4000, poll: true });
+    expect(step(10)).toEqual({ kind: "retry", delayMs: 30_000, poll: true });
+  });
+});
+
+describe("trackingSocketUrl", () => {
+  it("swaps the scheme and appends the code", () => {
+    expect(trackingSocketUrl("http://localhost:8422", "BLKXURZSEVBK")).toBe("ws://localhost:8422/ws/tracking/BLKXURZSEVBK");
+    expect(trackingSocketUrl("https://ship.example/", "BLKXURZSEVBK")).toBe("wss://ship.example/ws/tracking/BLKXURZSEVBK");
+  });
+});
+
+describe("isTrackingCode", () => {
+  it("accepts BL plus 10 characters without 0, O, 1 or I", () => {
+    expect(isTrackingCode("BLKXURZSEVBK")).toBe(true);
+    expect(isTrackingCode("BL0XURZSEVBK")).toBe(false);
+    expect(isTrackingCode("blkxurzsevbk")).toBe(false);
+    expect(isTrackingCode("BLKXURZSEVB")).toBe(false);
+    expect(isTrackingCode("../admin")).toBe(false);
+  });
+});

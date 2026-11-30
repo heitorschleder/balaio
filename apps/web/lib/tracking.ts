@@ -1,0 +1,98 @@
+import type { ShipmentStatus, TrackingPosition, TrackingView } from "./types";
+
+/**
+ * Live tracking state, framework-free so it can be tested without a browser. The shipping socket
+ * (ADR 0009) sends `snapshot` and `status` messages with the whole view, and `position` messages with
+ * the newest GPS point. A push can arrive just before the snapshot, so the newest one wins.
+ */
+
+/** How often the page reads the package when the socket cannot be opened. */
+export const POLL_INTERVAL_MS = 10_000;
+/** Failed connections in a row before the page starts polling as well. */
+const POLL_AFTER_FAILURES = 3;
+const MAX_DELAY_MS = 30_000;
+/** Shipping closes with this code when the tracking code is unknown. */
+const UNKNOWN_CODE = 4404;
+
+const CODE = /^BL[2-9A-HJ-NP-Z]{10}$/;
+
+export function isTrackingCode(code: string): boolean {
+  return CODE.test(code);
+}
+
+export function isFinished(status: ShipmentStatus): boolean {
+  return status === "DELIVERED" || status === "DELIVERY_FAILED";
+}
+
+/** `http://host:8422` → `ws://host:8422/ws/tracking/<code>`. */
+export function trackingSocketUrl(publicBase: string, code: string): string {
+  const url = new URL(`/ws/tracking/${encodeURIComponent(code)}`, publicBase);
+  url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+  return url.toString();
+}
+
+const time = (iso: string) => Date.parse(iso);
+
+function isView(value: unknown): value is TrackingView {
+  if (typeof value !== "object" || value === null) return false;
+  const v = value as Partial<TrackingView>;
+  return (
+    typeof v.trackingCode === "string" &&
+    typeof v.status === "string" &&
+    typeof v.updatedAt === "string" &&
+    !Number.isNaN(time(v.updatedAt)) &&
+    Array.isArray(v.timeline)
+  );
+}
+
+function isPosition(value: unknown): value is TrackingPosition {
+  if (typeof value !== "object" || value === null) return false;
+  const p = value as Partial<TrackingPosition>;
+  return (
+    typeof p.lat === "number" &&
+    typeof p.lng === "number" &&
+    typeof p.recordedAt === "string" &&
+    !Number.isNaN(time(p.recordedAt))
+  );
+}
+
+/** Applies one socket message; anything unreadable, older or about another package leaves `current` as it is. */
+export function applyMessage(current: TrackingView, raw: string): TrackingView {
+  let message: unknown;
+  try {
+    message = JSON.parse(raw);
+  } catch {
+    return current;
+  }
+  if (typeof message !== "object" || message === null) return current;
+  const { type, shipment, position } = message as { type?: unknown; shipment?: unknown; position?: unknown };
+
+  if ((type === "snapshot" || type === "status") && isView(shipment)) {
+    if (shipment.trackingCode !== current.trackingCode) return current;
+    return time(shipment.updatedAt) >= time(current.updatedAt) ? shipment : current;
+  }
+  if (type === "position" && isPosition(position)) {
+    if (current.status !== "PICKED_UP") return current;
+    const last = current.currentPosition;
+    if (last && time(position.recordedAt) <= time(last.recordedAt)) return current;
+    return { ...current, currentPosition: position };
+  }
+  return current;
+}
+
+export type Step = { kind: "stop" } | { kind: "retry"; delayMs: number; poll: boolean };
+
+/**
+ * What to do after the socket closed. `failures` counts closes in a row without a message received.
+ * A finished package or an unknown code ends tracking; anything else reconnects with backoff, and
+ * from the third failure the page also polls so it stays current behind a proxy that drops sockets.
+ */
+export function nextStep({ code, failures, finished }: { code: number; failures: number; finished: boolean }): Step {
+  if (finished || code === UNKNOWN_CODE) return { kind: "stop" };
+  const attempt = Math.max(failures, 1);
+  return {
+    kind: "retry",
+    delayMs: Math.min(1000 * 2 ** (attempt - 1), MAX_DELAY_MS),
+    poll: attempt >= POLL_AFTER_FAILURES,
+  };
+}

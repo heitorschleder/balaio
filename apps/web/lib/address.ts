@@ -58,3 +58,9 @@ export function parseAddress(form: FormData): ParsedAddress {
     },
   };
 }
+
+/** The orders service stores the CEP as 8 digits; people read it as 80010-000. */
+export function formatCep(postalCode: string): string {
+  const digits = postalCode.replace(/\D/g, "");
+  return digits.length === 8 ? `${digits.slice(0, 5)}-${digits.slice(5)}` : postalCode;
+}

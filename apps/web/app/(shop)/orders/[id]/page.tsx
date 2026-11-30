@@ -5,17 +5,21 @@ import { Notice } from "@/components/Notice";
 import { PageHeader } from "@/components/PageHeader";
 import { StatusBadge, type Tone } from "@/components/StatusBadge";
 import table from "@/components/table.module.css";
-import { formatDateTime } from "@/lib/dates";
+import { formatCep } from "@/lib/address";
+import { formatDateTime, TIME_ZONE } from "@/lib/dates";
 import { ApiError } from "@/lib/http";
 import { formatMinor } from "@/lib/money";
 import { getOrder } from "@/lib/orders";
 import { newPaymentKey } from "@/lib/payment";
-import type { OrderStatus, OrderView } from "@/lib/types";
+import { loadTracking } from "@/lib/shipping";
+import type { DeliveryAddress, OrderStatus, OrderView } from "@/lib/types";
 import { AutoRefresh } from "./AutoRefresh";
 import { CancelOrderButton } from "./CancelOrderButton";
+import { LiveTracking } from "./LiveTracking";
 import styles from "./order.module.css";
 import { PayForm } from "./PayForm";
 import { PixPanel } from "./PixPanel";
+import tracking from "./tracking.module.css";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -45,6 +49,9 @@ async function load(id: string): Promise<OrderView> {
 export async function generateMetadata({ params }: Props) {
   return { title: `Order ${(await params).id.slice(0, 8)}` };
 }
+
+/** Where the browser reaches shipping's tracking socket; read per request, not baked into the build (ADR 0011). */
+const SHIPPING_PUBLIC_URL = () => process.env.SHIPPING_PUBLIC_URL ?? "http://localhost:8422";
 
 export default async function OrderPage({ params }: Props) {
   const order = await load((await params).id);
@@ -106,10 +113,14 @@ export default async function OrderPage({ params }: Props) {
           </table>
         </div>
 
-        <aside className={styles.panel} aria-label="Payment">
-          <PaymentPanel order={order} pix={pix} />
-        </aside>
+        <div className={styles.side}>
+          <aside className={styles.panel} aria-label="Payment">
+            <PaymentPanel order={order} pix={pix} />
+          </aside>
+          {order.shippingAddress && <AddressPanel address={order.shippingAddress} />}
+        </div>
       </div>
+      {order.status === "CONFIRMED" && <Delivery orderId={order.id} />}
     </>
   );
 }
@@ -165,4 +176,49 @@ function PaymentPanel({ order, pix }: { order: OrderView; pix?: { copyPaste: str
         </Notice>
       );
   }
+}
+
+function AddressPanel({ address }: { address: DeliveryAddress }) {
+  return (
+    <section className={styles.panel} aria-labelledby="delivery-address">
+      <h2 id="delivery-address">Delivery address</h2>
+      <address className={tracking.address}>
+        {address.recipient}
+        <br />
+        {address.street}, {address.number}
+        {address.complement && <> · {address.complement}</>}
+        <br />
+        {address.district}, {address.city} – {address.state}
+        <br />
+        CEP {formatCep(address.postalCode)}
+      </address>
+    </section>
+  );
+}
+
+/** Paid orders ship one package per seller; each is followed live (ADR 0009, ADR 0011). */
+async function Delivery({ orderId }: { orderId: string }) {
+  const result = await loadTracking(orderId);
+  return (
+    <section className={`section ${tracking.delivery}`} aria-labelledby="delivery">
+      <h2 id="delivery">Delivery</h2>
+      {!result.ok ? (
+        <Notice tone="info">Tracking is unavailable right now. Your order is confirmed; reload this page in a moment.</Notice>
+      ) : result.shipments.length === 0 ? (
+        <>
+          <AutoRefresh />
+          <p role="status">Preparing your shipment. Tracking appears here once the sellers have your order.</p>
+        </>
+      ) : (
+        result.shipments.map((shipment) => (
+          <LiveTracking
+            key={shipment.trackingCode}
+            initial={shipment}
+            publicUrl={SHIPPING_PUBLIC_URL()}
+            timeZone={TIME_ZONE}
+          />
+        ))
+      )}
+    </section>
+  );
 }

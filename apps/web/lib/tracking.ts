@@ -56,6 +56,12 @@ function isPosition(value: unknown): value is TrackingPosition {
   );
 }
 
+/** The newer of two views of the same package; used for socket messages and for polled reads. */
+export function mergeView(current: TrackingView, incoming: TrackingView): TrackingView {
+  if (incoming.trackingCode !== current.trackingCode) return current;
+  return time(incoming.updatedAt) >= time(current.updatedAt) ? incoming : current;
+}
+
 /** Applies one socket message; anything unreadable, older or about another package leaves `current` as it is. */
 export function applyMessage(current: TrackingView, raw: string): TrackingView {
   let message: unknown;
@@ -67,10 +73,7 @@ export function applyMessage(current: TrackingView, raw: string): TrackingView {
   if (typeof message !== "object" || message === null) return current;
   const { type, shipment, position } = message as { type?: unknown; shipment?: unknown; position?: unknown };
 
-  if ((type === "snapshot" || type === "status") && isView(shipment)) {
-    if (shipment.trackingCode !== current.trackingCode) return current;
-    return time(shipment.updatedAt) >= time(current.updatedAt) ? shipment : current;
-  }
+  if ((type === "snapshot" || type === "status") && isView(shipment)) return mergeView(current, shipment);
   if (type === "position" && isPosition(position)) {
     if (current.status !== "PICKED_UP") return current;
     const last = current.currentPosition;
@@ -95,4 +98,26 @@ export function nextStep({ code, failures, finished }: { code: number; failures:
     delayMs: Math.min(1000 * 2 ** (attempt - 1), MAX_DELAY_MS),
     poll: attempt >= POLL_AFTER_FAILURES,
   };
+}
+
+export const STATUS_LABELS: Record<ShipmentStatus, string> = {
+  READY_FOR_PICKUP: "Ready for pickup",
+  ASSIGNED: "Courier assigned",
+  PICKED_UP: "On its way",
+  DELIVERED: "Delivered",
+  DELIVERY_FAILED: "Delivery failed",
+};
+
+const FAILURE_REASONS: Record<string, string> = {
+  RECIPIENT_ABSENT: "nobody was there to receive it",
+  ADDRESS_NOT_FOUND: "the courier could not find the address",
+  REFUSED: "the package was refused at the door",
+  DAMAGED: "the package was damaged",
+};
+
+/** One timeline line in the buyer's words. Notes are failure reasons, the only notes shipping writes. */
+export function describeEvent(event: { status: ShipmentStatus; note?: string }): string {
+  const label = STATUS_LABELS[event.status] ?? event.status;
+  if (!event.note) return label;
+  return `${label}: ${FAILURE_REASONS[event.note] ?? event.note.toLowerCase().replaceAll("_", " ")}`;
 }

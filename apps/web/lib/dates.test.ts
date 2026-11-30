@@ -16,3 +16,9 @@ describe("formatDateTime with seconds", () => {
     expect(formatDateTime("2026-11-29T17:05:09Z", { seconds: true })).toBe("29 Nov 2026, 14:05:09");
   });
 });
+
+describe("formatDateTime in a given time zone", () => {
+  it("uses the zone the server passed, so a client component renders what the server did", () => {
+    expect(formatDateTime("2026-11-29T17:05:09Z", { timeZone: "America/Manaus" })).toBe("29 Nov 2026, 13:05");
+  });
+});

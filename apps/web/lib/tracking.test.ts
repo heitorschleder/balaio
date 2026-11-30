@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyMessage, isTrackingCode, nextStep, trackingSocketUrl } from "./tracking";
+import { applyMessage, describeEvent, isTrackingCode, mergeView, nextStep, trackingSocketUrl } from "./tracking";
 import type { TrackingView } from "./types";
 
 const view = (overrides: Partial<TrackingView> = {}): TrackingView => ({
@@ -92,5 +92,24 @@ describe("isTrackingCode", () => {
     expect(isTrackingCode("blkxurzsevbk")).toBe(false);
     expect(isTrackingCode("BLKXURZSEVB")).toBe(false);
     expect(isTrackingCode("../admin")).toBe(false);
+  });
+});
+
+describe("mergeView", () => {
+  it("keeps the newer read, so a slow poll never undoes a pushed status", () => {
+    const pushed = view({ status: "DELIVERED", updatedAt: "2026-11-30T12:05:00Z" });
+    const polled = view({ status: "PICKED_UP", updatedAt: "2026-11-30T12:04:00Z" });
+    expect(mergeView(pushed, polled)).toBe(pushed);
+    expect(mergeView(polled, pushed)).toBe(pushed);
+  });
+});
+
+describe("describeEvent", () => {
+  it("names the status and explains a failed delivery", () => {
+    expect(describeEvent({ status: "PICKED_UP" })).toBe("On its way");
+    expect(describeEvent({ status: "DELIVERY_FAILED", note: "RECIPIENT_ABSENT" })).toBe(
+      "Delivery failed: nobody was there to receive it",
+    );
+    expect(describeEvent({ status: "DELIVERY_FAILED", note: "LOST_IN_RAIN" })).toBe("Delivery failed: lost in rain");
   });
 });

@@ -1,14 +1,15 @@
 /**
- * HTTP client for Balaio's catalog and orders services. Only server code calls it: the browser
- * talks to this app, never to the services (ADR 0006). Framework-free so it can be tested
- * against a plain HTTP server.
+ * HTTP client for Balaio's catalog, orders and shipping services. Only server code calls it: the browser
+ * talks to this app, never to the services (ADR 0006); the one exception is the public tracking
+ * socket (ADR 0011). Framework-free so it can be tested against a plain HTTP server.
  */
 
-export type Service = "catalog" | "orders";
+export type Service = "catalog" | "orders" | "shipping";
 
 const BASE_URLS: Record<Service, string> = {
   catalog: process.env.CATALOG_URL ?? "http://localhost:8420",
   orders: process.env.ORDERS_URL ?? "http://localhost:8421",
+  shipping: process.env.SHIPPING_URL ?? "http://localhost:8422",
 };
 const TIMEOUT_MS = 10_000;
 const PROBLEM_TYPE_BASE = "https://balaio.dev/problems/";

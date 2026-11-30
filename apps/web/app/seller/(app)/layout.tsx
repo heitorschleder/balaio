@@ -1,13 +1,14 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { Notice } from "@/components/Notice";
 import { SandboxTag } from "@/components/SandboxTag";
 import controls from "@/components/controls.module.css";
-import { getSeller } from "@/lib/seller-api";
+import { loadSeller } from "@/lib/seller-api";
 import { signOut } from "./actions";
 import styles from "./shell.module.css";
 
 export default async function SellerLayout({ children }: { children: ReactNode }) {
-  const seller = await getSeller();
+  const result = await loadSeller();
   return (
     <div className={styles.shell}>
       <header className={styles.header}>
@@ -19,9 +20,11 @@ export default async function SellerLayout({ children }: { children: ReactNode }
             <SandboxTag />
           </div>
           <div className={styles.account}>
-            <Link href={`/sellers/${seller.slug}`} className={styles.storeLink} title="Your public store page">
-              {seller.name}
-            </Link>
+            {result.ok && (
+              <Link href={`/sellers/${result.seller.slug}`} className={styles.storeLink} title="Your public store page">
+                {result.seller.name}
+              </Link>
+            )}
             <form action={signOut}>
               <button type="submit" className={`${controls.button} ${controls.secondary}`}>
                 Sign out
@@ -30,7 +33,9 @@ export default async function SellerLayout({ children }: { children: ReactNode }
           </div>
         </div>
       </header>
-      <main className={styles.content}>{children}</main>
+      <main className={styles.content}>
+        {result.ok ? children : <Notice tone="error">{result.message} Reload the page when it is back.</Notice>}
+      </main>
     </div>
   );
 }

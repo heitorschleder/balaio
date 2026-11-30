@@ -1,4 +1,5 @@
 import { serviceFetch } from "./http";
+import { idSegment } from "./ids";
 import { PAGE_SIZE, type StoreQuery } from "./search-params";
 import type { Category, PublicProduct, SearchResult, SellerView } from "./types";
 
@@ -23,7 +24,7 @@ export async function search(query: StoreQuery): Promise<SearchResult> {
 }
 
 export async function product(id: string): Promise<PublicProduct> {
-  return (await serviceFetch<PublicProduct>("catalog", `/products/${encodeURIComponent(id)}`)).data;
+  return (await serviceFetch<PublicProduct>("catalog", `/products/${idSegment(id)}`)).data;
 }
 
 export async function categories(): Promise<Category[]> {

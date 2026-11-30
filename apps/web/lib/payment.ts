@@ -1,10 +1,11 @@
 import type { ApiError } from "./http";
 
 /**
- * Payment form helpers. The Idempotency-Key is minted on the server when the order page renders
- * and travels in a hidden field: resending the same form (after a 503 or a lost answer) reuses
- * it, so the orders service charges at most once. A decline ends that payment, so the form gets
- * a fresh key for the next card.
+ * Payment form helpers. The Idempotency-Key is minted on the server when the order page renders and
+ * kept in the form's action state, so a double click or a resend sends the same key and the orders
+ * service charges at most once. A decline ends that payment, so the form gets a fresh key for the
+ * next card. When no answer comes back, orders has already marked the order PAYMENT_PENDING and
+ * refuses another payment until its reconciler settles the first one.
  */
 
 export function newPaymentKey(): string {

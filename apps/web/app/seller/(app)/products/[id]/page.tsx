@@ -6,6 +6,7 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { categories as getCategories } from "@/lib/catalog";
 import { formatDateTime } from "@/lib/dates";
 import { ApiError } from "@/lib/http";
+import { idSegment } from "@/lib/ids";
 import { priceInputValue } from "@/lib/product-form";
 import { sellerApi } from "@/lib/seller-api";
 import type { SellerProduct } from "@/lib/types";
@@ -17,7 +18,7 @@ type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ created?
 
 async function load(id: string): Promise<SellerProduct> {
   try {
-    return (await sellerApi<SellerProduct>(`/seller/products/${encodeURIComponent(id)}`)).data;
+    return (await sellerApi<SellerProduct>(`/seller/products/${idSegment(id)}`)).data;
   } catch (error) {
     if (error instanceof ApiError && (error.status === 404 || error.status === 422)) notFound();
     throw error;

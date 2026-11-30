@@ -12,8 +12,6 @@ const MESSAGES: Record<string, string> = {
   "cart-checked-out": "This cart was already checked out.",
   "payment-declined": "The card was declined. Pay with another card.",
   "payment-in-progress": "A payment for this order is being processed. Wait a few seconds and reload the page.",
-  "payment-unavailable":
-    "The payments service did not answer. Submit this same form again; it cannot charge you twice.",
   "payment-rejected": "The payments service rejected this payment. Check the card details and try again.",
   "payment-closed": "The last payment ended without paying the order. Pay again.",
   "order-confirmed": "This order is already paid.",

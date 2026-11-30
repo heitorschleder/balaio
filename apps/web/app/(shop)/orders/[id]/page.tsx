@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { CopyButton } from "@/components/CopyButton";
 import { Notice } from "@/components/Notice";
 import { PageHeader } from "@/components/PageHeader";
 import { StatusBadge, type Tone } from "@/components/StatusBadge";
@@ -61,6 +62,11 @@ export default async function OrderPage({ params }: Props) {
         badge={<StatusBadge label={status.label} tone={status.tone} />}
         description={`Placed ${formatDateTime(order.createdAt)} by ${order.buyer.name} (${order.buyer.email})`}
       />
+      <div className={styles.orderId}>
+        <span className="muted">Order number</span>
+        <code>{order.id}</code>
+        <CopyButton value={order.id} label="Copy" />
+      </div>
       <div className={styles.layout}>
         <div className={table.wrap}>
           <table className={table.table}>
@@ -135,7 +141,10 @@ function PaymentPanel({ order, pix }: { order: OrderView; pix?: { copyPaste: str
           {pix ? (
             <PixPanel copyPaste={pix.copyPaste} expiresAt={pix.expiresAt} />
           ) : (
-            <p role="status">Your card payment is being processed. This page updates on its own.</p>
+            <p role="status">
+              Your card payment has not been confirmed yet. This page shows the result when it arrives; you will not be
+              charged twice.
+            </p>
           )}
           {pix ? <CancelOrderButton orderId={order.id} /> : deadline}
         </>
@@ -143,7 +152,7 @@ function PaymentPanel({ order, pix }: { order: OrderView; pix?: { copyPaste: str
     case "CONFIRMED":
       return (
         <Notice tone="success">
-          Paid {order.payment?.method === "PIX" ? "by Pix" : "by card"}. 
+          Paid {order.payment?.method === "PIX" ? "by Pix" : "by card"}.
         </Notice>
       );
     case "CANCELLED":

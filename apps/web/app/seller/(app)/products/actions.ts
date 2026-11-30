@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { ApiError } from "@/lib/http";
+import { idSegment } from "@/lib/ids";
 import { parseProductForm, type ProductField } from "@/lib/product-form";
 import { problemMessage } from "@/lib/problems";
 import { sellerApi } from "@/lib/seller-api";
@@ -73,7 +74,7 @@ async function update(id: string, form: FormData): Promise<ProductFormState> {
   if (!parsed.ok) return { status: "error", message: "Check the highlighted fields.", errors: parsed.errors, values };
   const version = String(form.get("version") ?? "");
   try {
-    const { data } = await sellerApi<SellerProduct>(`/seller/products/${encodeURIComponent(id)}`, {
+    const { data } = await sellerApi<SellerProduct>(`/seller/products/${idSegment(id)}`, {
       method: "PUT",
       headers: { "If-Match": `"${version}"` },
       body: parsed.body,

@@ -20,6 +20,7 @@ function form(extra: Record<string, string>): FormData {
   return data;
 }
 
+const ID = "00000000-0000-4000-b200-0000000000a1";
 const IDLE = { status: "idle" as const, message: "", errors: {}, values: {} };
 
 beforeEach(() => {
@@ -30,9 +31,9 @@ describe("updateProduct", () => {
   it("sends the version the seller read as If-Match", async () => {
     sellerApi.mockResolvedValue({ data: { id: "p1", version: 4, sku: "CA-1", ...fields, priceMinor: 7490 }, etag: '"4"' });
 
-    const result = await updateProduct("p1", IDLE, form({ version: "3" }));
+    const result = await updateProduct(ID, IDLE, form({ version: "3" }));
 
-    expect(sellerApi).toHaveBeenCalledWith("/seller/products/p1", {
+    expect(sellerApi).toHaveBeenCalledWith(`/seller/products/${ID}`, {
       method: "PUT",
       headers: { "If-Match": '"3"' },
       body: expect.objectContaining({ priceMinor: 7490, status: "ACTIVE" }),
@@ -43,7 +44,7 @@ describe("updateProduct", () => {
   it("reports a concurrent edit without overwriting it", async () => {
     sellerApi.mockRejectedValue(new ApiError(412, "version-mismatch", "the product changed since you read it; its current version is 5"));
 
-    const result = await updateProduct("p1", IDLE, form({ version: "3" }));
+    const result = await updateProduct(ID, IDLE, form({ version: "3" }));
 
     expect(result.status).toBe("conflict");
     expect(result.message).toMatch(/changed since you opened it/);

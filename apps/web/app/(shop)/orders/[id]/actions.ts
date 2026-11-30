@@ -7,6 +7,11 @@ import * as orders from "@/lib/orders";
 import { nextKeyAfter, parseCardForm, type CardField } from "@/lib/payment";
 import { problemMessage } from "@/lib/problems";
 
+/** No answer from orders or from Vintém: the payment may still go through. */
+const NO_ANSWER = new Set(["unavailable", "payment-unavailable"]);
+const NO_ANSWER_MESSAGE =
+  "The payment did not get an answer in time and may still go through. This page shows the result when it arrives; you will not be charged twice.";
+
 export interface PayState {
   status: "idle" | "error" | "declined" | "submitted";
   message: string;
@@ -45,7 +50,8 @@ export async function pay(orderId: string, previous: PayState, form: FormData): 
     revalidatePath(`/orders/${orderId}`);
     // A decline puts the order back to AWAITING_PAYMENT with its reason, which the page shows.
     const status = error.type === "payment-declined" ? "declined" : "error";
-    return { status, message: problemMessage(error), key: nextKeyAfter(error, key), fieldErrors: {}, kept };
+    const message = NO_ANSWER.has(error.type) ? NO_ANSWER_MESSAGE : problemMessage(error);
+    return { status, message, key: nextKeyAfter(error, key), fieldErrors: {}, kept };
   }
 }
 

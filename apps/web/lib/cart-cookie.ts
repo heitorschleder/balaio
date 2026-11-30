@@ -21,10 +21,6 @@ export async function rememberCart(id: string): Promise<void> {
   });
 }
 
-export async function forgetCart(): Promise<void> {
-  (await cookies()).delete(CART_COOKIE);
-}
-
 export async function currentCart(): Promise<CartState> {
   return resolveCart(await readCartId(), getCart);
 }

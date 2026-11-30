@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { done, failed, formText, fromError, type ActionResult } from "@/lib/action-result";
 import { MAX_QUANTITY, quantityAfterAdding } from "@/lib/cart";
-import { currentCart, forgetCart, rememberCart } from "@/lib/cart-cookie";
+import { currentCart, rememberCart } from "@/lib/cart-cookie";
 import * as orders from "@/lib/orders";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -74,7 +74,10 @@ export interface CheckoutState {
   fields: { name: string; email: string };
 }
 
-/** Places the order. The cart cookie is dropped, and the shopper lands on the order page to pay. */
+/**
+ * Places the order and opens it to pay. The cookie keeps pointing at the checked-out cart, so the
+ * cart page links back to the order; the next add starts a new cart.
+ */
 export async function checkout(_previous: CheckoutState, form: FormData): Promise<CheckoutState> {
   const fields = { name: formText(form, "name"), email: formText(form, "email") };
   if (!fields.name || fields.name.length > 120) return { error: "Enter your name (up to 120 characters).", fields };
@@ -94,7 +97,6 @@ export async function checkout(_previous: CheckoutState, form: FormData): Promis
     const result = fromError(error);
     return { error: result.status === "error" ? result.message : null, fields };
   }
-  await forgetCart();
   revalidatePath("/", "layout");
   redirect(`/orders/${orderId}`);
 }

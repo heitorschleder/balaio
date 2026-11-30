@@ -54,6 +54,27 @@ test("checkout refuses more than the stock and keeps the cart", async ({ page, r
   await expect(page.getByLabel("Full name")).toHaveValue("Ana Lima");
 });
 
+test("after checkout the cart leads back to the unpaid order, and the next add starts a new cart", async ({ page, request }) => {
+  const seller = await createSeller(request);
+  const product = await createProduct(request, seller, { title: `Coador ${uniqueWord()}`, priceMinor: 3490 });
+  const orderId = await placeOrder(page, product);
+  await expect(page.getByText(orderId)).toBeVisible();
+
+  await page.goto("/cart");
+  await page.getByRole("link", { name: "Open the order" }).click();
+  await expect(page).toHaveURL(new RegExp(`/orders/${orderId}$`));
+
+  await page.goto(`/products/${product}`);
+  await page.getByRole("button", { name: "Add to cart" }).click();
+  await expect(page.getByText("You have 1 of this product.")).toBeVisible();
+});
+
+// ".." itself is pinned in lib/ids.test.ts; browsers normalize it away before it reaches the app.
+test("an order id that is not a UUID is not found", async ({ page }) => {
+  await page.goto("/orders/not-an-order");
+  await expect(page.getByRole("heading", { name: "Not found" })).toBeVisible();
+});
+
 test.describe("payments through Vintém", () => {
   test.beforeEach(async ({ request }) => {
     test.skip(!(await vintemIsUp(request)), "the Vintém sandbox is not running (start it from the vintem repository)");

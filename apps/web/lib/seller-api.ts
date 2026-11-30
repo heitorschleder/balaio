@@ -1,6 +1,7 @@
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import { ApiError, serviceFetch, type FetchOptions, type FetchResult } from "./http";
+import { problemMessage } from "./problems";
 import { endSellerSession, requireSellerKey } from "./seller-session";
 import type { SellerView } from "./types";
 
@@ -31,3 +32,17 @@ async function signOutRejectedKey(): Promise<never> {
 
 /** The signed-in seller, fetched once per request. */
 export const getSeller = cache(async () => (await sellerApi<SellerView>("/seller/me")).data);
+
+/**
+ * The seller for the dashboard layout. An error thrown by a layout skips its own segment's error
+ * boundary, so an outage comes back as a message for the layout to show. A rejected key still
+ * signs out (sellerApi redirects).
+ */
+export async function loadSeller(): Promise<{ ok: true; seller: SellerView } | { ok: false; message: string }> {
+  try {
+    return { ok: true, seller: await getSeller() };
+  } catch (error) {
+    if (error instanceof ApiError) return { ok: false, message: problemMessage(error) };
+    throw error;
+  }
+}

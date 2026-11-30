@@ -1,9 +1,10 @@
 import { serviceFetch } from "./http";
+import { idSegment } from "./ids";
 import type { CartView, OrderView } from "./types";
 
 /** Calls to the orders service. Cart and order ids are unguessable UUIDs; holding one is the access. */
 
-const path = (id: string) => encodeURIComponent(id);
+const path = idSegment;
 
 export async function createCart(): Promise<CartView> {
   return (await serviceFetch<CartView>("orders", "/carts", { method: "POST" })).data;

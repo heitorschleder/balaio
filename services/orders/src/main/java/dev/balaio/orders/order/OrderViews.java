@@ -43,7 +43,8 @@ public class OrderViews {
             payment = new OrderView.Payment(attempt.id(), attempt.method(), attempt.status(), attempt.declineReason(), pix);
         }
         boolean open = order.status() == OrderStatus.AWAITING_PAYMENT || order.status() == OrderStatus.PAYMENT_PENDING;
-        return new OrderView(order.id(), order.status(), new OrderView.Buyer(order.buyerName(), order.buyerEmail()), lines,
+        return new OrderView(order.id(), order.status(), new OrderView.Buyer(order.buyerName(), order.buyerEmail()),
+                orders.shippingAddress(orderId).orElse(null), lines,
                 order.totalMinor(), order.currency(), open ? order.expiresAt() : null, order.declineReason(),
                 order.cancelReason(), payment, order.createdAt());
     }

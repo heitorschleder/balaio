@@ -1,5 +1,6 @@
 package dev.balaio.orders.error;
 
+import io.github.heitorschleder.reliability.idempotency.IdempotencyException;
 import java.net.URI;
 import java.util.stream.Collectors;
 import org.springframework.beans.TypeMismatchException;
@@ -44,6 +45,13 @@ public class ProblemHandler extends ResponseEntityExceptionHandler {
             response.header(HttpHeaders.RETRY_AFTER, e.retryAfterSeconds().toString());
         }
         return response.body(problem(e.status(), e.slug(), e.getMessage()));
+    }
+
+    /** Errors of the vendored idempotency support, with this service's problem types. */
+    @ExceptionHandler(IdempotencyException.class)
+    ResponseEntity<ProblemDetail> handleIdempotency(IdempotencyException e) {
+        HttpStatus status = HttpStatus.valueOf(e.status());
+        return ResponseEntity.status(status).body(problem(status, e.type(), e.getMessage()));
     }
 
     @Override

@@ -5,6 +5,8 @@ plugins {
 
 rootProject.name = "balaio"
 
+include("libs:reliability")
 include("libs:vintem-sdk")
 include("services:catalog")
 include("services:orders")
+include("services:shipping")

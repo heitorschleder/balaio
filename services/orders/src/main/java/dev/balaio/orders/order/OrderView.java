@@ -11,6 +11,7 @@ public record OrderView(
         UUID id,
         OrderStatus status,
         Buyer buyer,
+        ShippingAddress shippingAddress,
         List<Line> lines,
         long totalMinor,
         String currency,

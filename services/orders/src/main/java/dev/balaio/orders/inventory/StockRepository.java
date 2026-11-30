@@ -1,15 +1,21 @@
 package dev.balaio.orders.inventory;
 
+import java.util.List;
+import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 /**
- * Stock and reservations. {@code stock.available} already excludes reserved units, so a reservation
- * is one conditional decrement and can never oversell, whatever runs in parallel (ADR 0005).
+ * Stock, reservations and the stock ledger. {@code stock.available} already excludes reserved units,
+ * so a reservation is one conditional decrement and can never oversell, whatever runs in parallel
+ * (ADR 0005). Every change writes a {@code stock_movement} in the caller's transaction (ADR 0007).
  */
 @Repository
 public class StockRepository {
+
+    private static final int MOVEMENTS_SHOWN = 50;
 
     private final JdbcClient jdbc;
 
@@ -17,13 +23,41 @@ public class StockRepository {
         this.jdbc = jdbc;
     }
 
+    /** Sets the sellable units outright (first load or a recount). Run inside a transaction. */
     public int set(UUID productId, int available) {
-        return jdbc.sql("""
+        int before = jdbc.sql("SELECT available FROM stock WHERE product_id = :p FOR UPDATE").param("p", productId)
+                .query(Integer.class).optional().orElse(0);
+        int after = jdbc.sql("""
                         INSERT INTO stock (product_id, available) VALUES (:p, :a)
                         ON CONFLICT (product_id) DO UPDATE SET available = EXCLUDED.available, updated_at = now()
                         RETURNING available
                         """)
                 .param("p", productId).param("a", available).query(Integer.class).single();
+        record(productId, "SET", after - before, after, null, null);
+        return after;
+    }
+
+    /**
+     * Adds {@code delta} units (negative to write units off) and returns the new available count, or
+     * empty when fewer than {@code -delta} units are available. Reserved units cannot be written off.
+     */
+    public OptionalInt adjust(UUID productId, int delta, String reason) {
+        Optional<Integer> after = delta > 0
+                ? jdbc.sql("""
+                                INSERT INTO stock (product_id, available) VALUES (:p, :d)
+                                ON CONFLICT (product_id) DO UPDATE SET available = stock.available + EXCLUDED.available,
+                                    updated_at = now()
+                                RETURNING available
+                                """)
+                        .param("p", productId).param("d", delta).query(Integer.class).optional()
+                : jdbc.sql("""
+                                UPDATE stock SET available = available + :d, updated_at = now()
+                                WHERE product_id = :p AND available + :d >= 0
+                                RETURNING available
+                                """)
+                        .param("p", productId).param("d", delta).query(Integer.class).optional();
+        after.ifPresent(available -> record(productId, "ADJUSTED", delta, available, null, reason));
+        return after.map(OptionalInt::of).orElse(OptionalInt.empty());
     }
 
     public int available(UUID productId) {
@@ -31,13 +65,16 @@ public class StockRepository {
                 .query(Integer.class).optional().orElse(0);
     }
 
-    /** Takes {@code quantity} units if that many are left. Run inside the checkout transaction. */
-    public boolean take(UUID productId, int quantity) {
-        return jdbc.sql("""
+    /** Takes {@code quantity} units for an order if that many are left. Run inside the checkout transaction. */
+    public boolean take(UUID orderId, UUID productId, int quantity) {
+        Optional<Integer> after = jdbc.sql("""
                         UPDATE stock SET available = available - :q, updated_at = now()
                         WHERE product_id = :p AND available >= :q
+                        RETURNING available
                         """)
-                .param("p", productId).param("q", quantity).update() == 1;
+                .param("p", productId).param("q", quantity).query(Integer.class).optional();
+        after.ifPresent(available -> record(productId, "RESERVED", -quantity, available, orderId, null));
+        return after.isPresent();
     }
 
     public void reserve(UUID orderId, UUID productId, int quantity) {
@@ -60,16 +97,60 @@ public class StockRepository {
                             UPDATE reservation SET status = 'RELEASED'
                             WHERE order_id = :o AND status = 'RESERVED'
                             RETURNING product_id, quantity
+                        ), restocked AS (
+                            UPDATE stock s SET available = s.available + r.quantity, updated_at = now()
+                            FROM released r WHERE s.product_id = r.product_id
+                            RETURNING s.product_id, s.available, r.quantity
                         )
-                        UPDATE stock s SET available = s.available + r.quantity, updated_at = now()
-                        FROM released r WHERE s.product_id = r.product_id
+                        INSERT INTO stock_movement (product_id, kind, delta, available_after, order_id)
+                        SELECT product_id, 'RELEASED', quantity, available, :o FROM restocked
                         """)
                 .param("o", orderId).update();
     }
 
     /** The order was paid: its reserved units are sold for good. */
     public void commit(UUID orderId) {
-        jdbc.sql("UPDATE reservation SET status = 'COMMITTED' WHERE order_id = :o AND status = 'RESERVED'")
+        jdbc.sql("""
+                        WITH sold AS (
+                            UPDATE reservation SET status = 'COMMITTED'
+                            WHERE order_id = :o AND status = 'RESERVED'
+                            RETURNING product_id
+                        )
+                        INSERT INTO stock_movement (product_id, kind, delta, available_after, order_id)
+                        SELECT s.product_id, 'SOLD', 0, st.available, :o
+                        FROM sold s JOIN stock st ON st.product_id = s.product_id
+                        """)
                 .param("o", orderId).update();
+    }
+
+    /** Empty when the product never had stock. */
+    public Optional<StockView> view(UUID productId) {
+        Optional<Integer> available = jdbc.sql("SELECT available FROM stock WHERE product_id = :p")
+                .param("p", productId).query(Integer.class).optional();
+        List<StockMovement> movements = jdbc.sql("""
+                        SELECT id, kind, delta, available_after, order_id, reason, created_at
+                        FROM stock_movement WHERE product_id = :p ORDER BY id DESC LIMIT :limit
+                        """)
+                .param("p", productId).param("limit", MOVEMENTS_SHOWN).query(StockMovement.class).list();
+        if (available.isEmpty() && movements.isEmpty()) {
+            return Optional.empty();
+        }
+        int reserved = sum(productId, "RESERVED");
+        int sold = sum(productId, "COMMITTED");
+        return Optional.of(new StockView(productId, available.orElse(0), reserved, sold, movements));
+    }
+
+    private int sum(UUID productId, String status) {
+        return jdbc.sql("SELECT COALESCE(SUM(quantity), 0) FROM reservation WHERE product_id = :p AND status = :s")
+                .param("p", productId).param("s", status).query(Integer.class).single();
+    }
+
+    private void record(UUID productId, String kind, int delta, int availableAfter, UUID orderId, String reason) {
+        jdbc.sql("""
+                        INSERT INTO stock_movement (product_id, kind, delta, available_after, order_id, reason)
+                        VALUES (:p, :kind, :delta, :after, :order, :reason)
+                        """)
+                .param("p", productId).param("kind", kind).param("delta", delta).param("after", availableAfter)
+                .param("order", orderId).param("reason", reason).update();
     }
 }

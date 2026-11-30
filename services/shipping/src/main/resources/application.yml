@@ -1,0 +1,45 @@
+spring:
+  application:
+    name: shipping
+  datasource:
+    url: ${SHIPPING_DB_URL:jdbc:postgresql://localhost:5434/shipping}
+    username: ${SHIPPING_DB_USER:balaio}
+    password: ${SHIPPING_DB_PASSWORD:balaio}
+  kafka:
+    bootstrap-servers: ${SHIPPING_KAFKA_BOOTSTRAP:localhost:9092}
+    consumer:
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+  mvc:
+    problemdetails:
+      enabled: true
+  jackson:
+    deserialization:
+      accept-float-as-int: false
+    mapper:
+      allow-coercion-of-scalars: false
+
+shipping:
+  # Operator token for /admin. Empty disables the admin API (it answers 404).
+  admin-token: ${SHIPPING_ADMIN_TOKEN:}
+  tracking:
+    # Origins allowed to open /ws/tracking. The data is the same as GET /tracking/{code}.
+    allowed-origins: ${SHIPPING_TRACKING_ORIGINS:*}
+  courier:
+    # Browser origins allowed to call /courier/** (the courier app built for web). Empty: none.
+    cors-allowed-origin-patterns: ${SHIPPING_COURIER_CORS_ALLOWED_ORIGIN_PATTERNS:}
+
+# Vendored reliability starter: shipping only consumes (inbox); it has no outbox to relay.
+reliability:
+  outbox:
+    relay:
+      enabled: false
+  idempotency:
+    web:
+      problem-details: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health

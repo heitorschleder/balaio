@@ -127,4 +127,9 @@ public class OrdersException extends RuntimeException {
     public static OrdersException invalidSignature(String detail) {
         return new OrdersException("invalid-signature", HttpStatus.BAD_REQUEST, detail);
     }
+
+    public static OrdersException insufficientStock(int available) {
+        return new OrdersException("insufficient-stock", HttpStatus.CONFLICT,
+                "only " + available + " units are available; reserved units cannot be written off");
+    }
 }

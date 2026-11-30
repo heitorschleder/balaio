@@ -1,6 +1,6 @@
 import { serviceFetch } from "./http";
 import { idSegment } from "./ids";
-import type { CartView, OrderView } from "./types";
+import type { CartView, OrderView, ShippingAddress } from "./types";
 
 /** Calls to the orders service. Cart and order ids are unguessable UUIDs; holding one is the access. */
 
@@ -29,9 +29,17 @@ export async function removeItem(cartId: string, productId: string): Promise<Car
 }
 
 /** Repeating a checkout returns the order the cart already became. */
-export async function checkout(cartId: string, buyer: { name: string; email: string }): Promise<OrderView> {
-  return (await serviceFetch<OrderView>("orders", `/carts/${path(cartId)}/checkout`, { method: "POST", body: { buyer } }))
-    .data;
+export async function checkout(
+  cartId: string,
+  buyer: { name: string; email: string },
+  shippingAddress: ShippingAddress,
+): Promise<OrderView> {
+  return (
+    await serviceFetch<OrderView>("orders", `/carts/${path(cartId)}/checkout`, {
+      method: "POST",
+      body: { buyer, shippingAddress },
+    })
+  ).data;
 }
 
 export async function getOrder(id: string): Promise<OrderView> {

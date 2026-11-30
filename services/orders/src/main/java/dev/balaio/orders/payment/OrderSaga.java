@@ -3,6 +3,7 @@ package dev.balaio.orders.payment;
 import dev.balaio.orders.error.OrdersException;
 import dev.balaio.orders.inventory.StockRepository;
 import dev.balaio.orders.order.Order;
+import dev.balaio.orders.order.OrderEvents;
 import dev.balaio.orders.order.OrderRepository;
 import dev.balaio.orders.order.OrderStatus;
 import dev.vintem.sdk.model.Payment;
@@ -28,12 +29,15 @@ public class OrderSaga {
     private final OrderRepository orders;
     private final AttemptRepository attempts;
     private final StockRepository stock;
+    private final OrderEvents events;
     private final TransactionTemplate tx;
 
-    public OrderSaga(OrderRepository orders, AttemptRepository attempts, StockRepository stock, TransactionTemplate tx) {
+    public OrderSaga(OrderRepository orders, AttemptRepository attempts, StockRepository stock, OrderEvents events,
+            TransactionTemplate tx) {
         this.orders = orders;
         this.attempts = attempts;
         this.stock = stock;
+        this.events = events;
         this.tx = tx;
     }
 
@@ -58,6 +62,7 @@ public class OrderSaga {
                             }
                             orders.setStatus(orderId, OrderStatus.CONFIRMED);
                             stock.commit(orderId);
+                            events.confirmed(orderId);
                             order = orders.find(orderId).orElseThrow();
                         }
                     }

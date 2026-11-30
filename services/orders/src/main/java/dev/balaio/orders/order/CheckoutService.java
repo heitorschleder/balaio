@@ -49,7 +49,7 @@ public class CheckoutService {
         this.clock = clock;
     }
 
-    public Result checkout(UUID cartId, Buyer buyer) {
+    public Result checkout(UUID cartId, Buyer buyer, ShippingAddress address) {
         var cart = carts.find(cartId).orElseThrow(() -> OrdersException.notFound("cart " + cartId + " does not exist"));
         if (cart.orderId() != null) {
             return new Result(cart.orderId(), false);
@@ -64,10 +64,10 @@ public class CheckoutService {
             throw OrdersException.productUnavailable("no longer for sale, remove from the cart: "
                     + missing.stream().map(UUID::toString).collect(Collectors.joining(", ")));
         }
-        return tx.execute(status -> createOrder(cartId, buyer, products));
+        return tx.execute(status -> createOrder(cartId, buyer, address, products));
     }
 
-    private Result createOrder(UUID cartId, Buyer buyer, Map<UUID, CatalogProduct> products) {
+    private Result createOrder(UUID cartId, Buyer buyer, ShippingAddress address, Map<UUID, CatalogProduct> products) {
         var cart = carts.lock(cartId).orElseThrow();
         if (cart.orderId() != null) {
             return new Result(cart.orderId(), false); // a parallel checkout of the same cart won
@@ -88,7 +88,7 @@ public class CheckoutService {
             if (product == null) {
                 throw OrdersException.productUnavailable("the cart changed during checkout; review it and try again");
             }
-            if (!stock.take(item.productId(), item.quantity())) {
+            if (!stock.take(orderId, item.productId(), item.quantity())) {
                 short_.add(product.title() + " (" + item.productId() + "): " + stock.available(item.productId()) + " left");
                 continue;
             }
@@ -102,7 +102,7 @@ public class CheckoutService {
         }
         Instant now = clock.instant();
         orders.insert(new Order(orderId, cartId, OrderStatus.AWAITING_PAYMENT, buyer.name(), buyer.email(), total, "BRL",
-                null, null, null, now.plus(properties.checkout().reservationTtl()), now), lines);
+                null, null, null, now.plus(properties.checkout().reservationTtl()), now), address, lines);
         for (var line : lines) {
             stock.reserve(orderId, line.productId(), line.quantity());
         }

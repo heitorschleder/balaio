@@ -83,9 +83,20 @@ export async function placeOrder(page: Page, productId: string, quantity = 1): P
   await page.goto("/cart");
   await page.getByLabel("Full name").fill("Ana Lima");
   await page.getByLabel("Email").fill("ana@example.com");
+  await fillAddress(page);
   await page.getByRole("button", { name: "Place order" }).click();
   await expect(page).toHaveURL(/\/orders\/[0-9a-f-]{36}$/);
   return page.url().split("/").pop()!;
+}
+
+/** A sample delivery address; the orders service requires one at checkout. */
+export async function fillAddress(page: Page) {
+  await page.getByLabel("CEP").fill("80010-000");
+  await page.getByLabel("State").selectOption("PR");
+  await page.getByLabel("City").fill("Curitiba");
+  await page.getByLabel("District").fill("Centro");
+  await page.getByLabel("Street").fill("Rua XV de Novembro");
+  await page.getByLabel("Number").fill("123");
 }
 
 export async function fillCard(page: Page, number: string) {

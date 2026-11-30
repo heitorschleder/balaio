@@ -10,6 +10,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.web.client.RestClient;
 import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.kafka.KafkaContainer;
 
 /**
  * One Postgres 16 container and in-memory fakes of the catalog and of vintem, shared by every
@@ -32,8 +33,12 @@ public abstract class IntegrationTestBase {
     protected static final FakeCatalog CATALOG = new FakeCatalog();
     protected static final FakeVintem VINTEM = new FakeVintem();
 
+    @ServiceConnection
+    protected static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:3.9.1");
+
     static {
         POSTGRES.start();
+        KAFKA.start();
     }
 
     @DynamicPropertySource

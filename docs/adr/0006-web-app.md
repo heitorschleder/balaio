@@ -53,3 +53,6 @@ One app, `apps/web`, with two areas: the storefront at `/` and the seller dashbo
 - Not in this change: a seller view of orders and stock (orders has no seller-authenticated API yet,
   and stock and shipments arrive with M3), shipment tracking on the order page, and product photos
   (the catalog has none).
+
+*Update (M3 merge): stock and shipments have arrived, and checkout now asks for the delivery address,
+which the orders service requires.*

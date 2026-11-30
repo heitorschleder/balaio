@@ -37,8 +37,12 @@ public final class FakeCatalog {
     }
 
     public Product add(String title, long priceMinor) {
+        return add(title, priceMinor, UUID.fromString("00000000-0000-4000-b000-000000000001"), "Casa Aroma (sample)");
+    }
+
+    public Product add(String title, long priceMinor, UUID sellerId, String sellerName) {
         var product = new Product(UUID.randomUUID(), "SKU-" + UUID.randomUUID().toString().substring(0, 8), title,
-                priceMinor, UUID.fromString("00000000-0000-4000-b000-000000000001"), "Casa Aroma (sample)");
+                priceMinor, sellerId, sellerName);
         products.put(product.id(), product);
         return product;
     }

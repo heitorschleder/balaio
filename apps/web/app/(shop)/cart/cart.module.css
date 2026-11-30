@@ -36,6 +36,42 @@
   background: var(--color-surface);
 }
 
+.checkoutFields,
+.address {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.address {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.legend {
+  padding: 0;
+  margin-bottom: var(--space-3);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+/* Two short fields side by side; the checkout column is 300px wide on desktop. */
+.pair,
+.streetPair {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.pair {
+  grid-template-columns: minmax(0, 1fr) 6rem;
+}
+
+.streetPair {
+  grid-template-columns: minmax(0, 1fr) 5rem;
+}
+
 @media (min-width: 900px) {
   .layout {
     display: grid;

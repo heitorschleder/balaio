@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.net.URI;
 import java.util.UUID;
@@ -19,7 +20,31 @@ public class OrderController {
 
     record BuyerRequest(@NotBlank @Size(max = 120) String name, @NotBlank @Email @Size(max = 254) String email) {}
 
-    record CheckoutRequest(@NotNull @Valid BuyerRequest buyer) {}
+    /** The 27 federative units. */
+    private static final String UF = "(?i)AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO";
+
+    record ShippingAddressRequest(
+            @Size(max = 120) String recipient,
+            @NotBlank @Size(max = 160) String street,
+            @NotBlank @Size(max = 20) String number,
+            @Size(max = 80) String complement,
+            @NotBlank @Size(max = 80) String district,
+            @NotBlank @Size(max = 80) String city,
+            @NotNull @Pattern(regexp = UF, message = "must be a Brazilian state code such as SP or PR") String state,
+            @NotNull @Pattern(regexp = "\\d{5}-?\\d{3}", message = "must be a CEP such as 80010-000") String postalCode) {
+
+        ShippingAddress normalize(String buyerName) {
+            return new ShippingAddress(blankToNull(recipient) == null ? buyerName : recipient.strip(), street.strip(),
+                    number.strip(), blankToNull(complement), district.strip(), city.strip(),
+                    state.toUpperCase(java.util.Locale.ROOT), postalCode.replace("-", ""));
+        }
+
+        private static String blankToNull(String value) {
+            return value == null || value.isBlank() ? null : value.strip();
+        }
+    }
+
+    record CheckoutRequest(@NotNull @Valid BuyerRequest buyer, @NotNull @Valid ShippingAddressRequest shippingAddress) {}
 
     private final CheckoutService checkout;
     private final OrderViews views;
@@ -32,8 +57,9 @@ public class OrderController {
     /** 201 with a new order, or 200 with the order this cart already became (a repeated click). */
     @PostMapping("/carts/{id}/checkout")
     ResponseEntity<OrderView> checkout(@PathVariable UUID id, @Valid @RequestBody CheckoutRequest request) {
-        var result = checkout.checkout(id, new CheckoutService.Buyer(request.buyer().name().strip(),
-                request.buyer().email().strip()));
+        String buyerName = request.buyer().name().strip();
+        var result = checkout.checkout(id, new CheckoutService.Buyer(buyerName, request.buyer().email().strip()),
+                request.shippingAddress().normalize(buyerName));
         OrderView order = views.get(result.orderId());
         return result.created()
                 ? ResponseEntity.created(URI.create("/orders/" + order.id())).body(order)

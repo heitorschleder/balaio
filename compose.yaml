@@ -164,6 +164,8 @@ services:
       SHIPPING_KAFKA_BOOTSTRAP: kafka:9092
       # Sandbox operator token for /admin (documented in the README).
       SHIPPING_ADMIN_TOKEN: sandbox-admin-token
+      # Browser origins of the courier app built for web (npx expo start --web, the e2e build on 8424).
+      SHIPPING_COURIER_CORS_ALLOWED_ORIGIN_PATTERNS: ${COURIER_CORS_ORIGINS:-http://localhost:*,http://127.0.0.1:*}
       # Adds the sample courier on top of the schema migrations.
       SPRING_FLYWAY_LOCATIONS: classpath:db/migration,classpath:db/seed
     ports:

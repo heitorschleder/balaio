@@ -1,0 +1,59 @@
+# Balaio Courier
+
+The courier app for Balaio's shipping service: sign in with a courier key, claim a package waiting
+for a courier, confirm pickup, send sandbox GPS points on the way, and mark it delivered or report a
+failed delivery. React Native with Expo SDK 58, TypeScript strict. Design notes: [ADR 0010](../../docs/adr/0010-courier-app.md).
+
+## Run it
+
+It needs Node 22.13 or newer and the shipping service from `docker compose up` (repository root).
+
+```bash
+cd apps/courier
+npm ci
+npm start          # Expo dev server: press i (iOS simulator), a (Android emulator) or w (web)
+npm run web        # straight to the browser, on http://localhost:8424
+```
+
+The app reads the shipping address at build time from `EXPO_PUBLIC_SHIPPING_URL` (default
+`http://localhost:8422`). An Android emulator reaches the host at `10.0.2.2`:
+
+```bash
+EXPO_PUBLIC_SHIPPING_URL=http://10.0.2.2:8422 npm start
+```
+
+Sign in with the sandbox sample courier, `ck_test_SampleCourierJoaoSandbox00000001`, or create one:
+
+```bash
+curl -s -X POST localhost:8422/admin/couriers -H 'Authorization: Bearer sandbox-admin-token' \
+  -H 'Content-Type: application/json' -d '{"name": "Rita (sample)"}'
+```
+
+Packages appear in Available after an order is paid (see the root README, "Buy something").
+
+## Tests
+
+```bash
+npm run lint && npm run typecheck && npm test    # unit and screen tests (Jest, Testing Library)
+```
+
+The end-to-end tests drive the web build against a running stack. They create their own courier and
+publish their own `order.confirmed` events through the compose Kafka container, so no payment is needed:
+
+```bash
+docker compose up -d shipping          # from the repository root
+npm run export:web
+npm run e2e                            # set COMPOSE_PROJECT_NAME if the stack runs under another name
+SCREENSHOTS=1 npm run e2e              # also saves every screen at 390 and 1440 px to e2e/screenshots/
+```
+
+## Layout
+
+```
+src/app/        routes (Expo Router): sign-in, the two tabs, the shipment screen
+src/screens/    screens and their tests
+src/api/        typed client for /courier/shipments/**; problem responses become ApiError
+src/gps/        sandbox route, the offline position queue and the hook that drives them
+src/session/    courier key storage, session context, error messages
+src/ui/         buttons, notices, status labels; tokens in src/theme.ts match apps/web
+```

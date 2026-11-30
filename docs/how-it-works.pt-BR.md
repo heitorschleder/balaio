@@ -262,6 +262,46 @@ um grupo de consumidores por instância.
 - Como escalar o WebSocket para várias instâncias? Broadcast entre instâncias, e cada uma empurra
   para as próprias conexões.
 
+## O app do entregador
+
+`apps/courier` é um app React Native com Expo (SDK 58) e Expo Router. O mesmo código roda em iOS,
+Android e web; a versão web serve para os testes de ponta a ponta com Playwright e para as capturas de
+tela. O `shipping` libera a origem dessa versão web em `/courier/**` por CORS, configurável.
+
+**Sessão.** O entregador entra com a chave `ck_test_` que o operador criou. O app testa a chave com
+`GET /courier/shipments` antes de guardar. No celular, a chave fica no chaveiro do sistema
+(`expo-secure-store`); na web, só em memória. Qualquer 401 apaga a chave e volta para a tela de entrada.
+
+**Repetir em vez de adivinhar.** Pegar, coletar, entregar e reportar falha são idempotentes no servidor:
+repetir um passo já feito devolve o estado atual. Se a resposta se perde, o app mostra o aviso de
+conexão e deixa o mesmo botão ativo. Apertar de novo é seguro. Um `409 shipment-taken` ao pegar o pacote
+tira a linha da lista e avisa que outro entregador foi mais rápido.
+
+**GPS de sandbox.** O app não lê a localização do aparelho. Enquanto o pacote está a caminho, ele grava
+um ponto a cada 5 s numa rota simulada: da capital da UF de destino, em linha reta até um ponto a 1–3 km,
+uns 40 m por ponto. Direção e distância vêm de um hash do id da entrega, e o passo vem do tempo desde a
+coleta, então reabrir o app continua a rota. A tela diz "Sandbox GPS · simulated route".
+
+**Fila de posições offline.** Os pontos vão para o AsyncStorage, uma lista por entrega, e saem do mais
+antigo para o mais novo, no máximo 100 por requisição:
+- um lote só sai do armazenamento depois que o servidor aceitou. Resposta perdida significa reenviar o
+  mesmo lote, e o servidor descarta as repetições pela chave `recordedAt`;
+- sem conexão, 429 ou 5xx: os pontos ficam, e a tela mostra quantos estão esperando;
+- 404 ou 409 (entregue, devolvido ou de outro entregador): a fila daquela entrega é descartada, em vez de
+  tentar para sempre;
+- 422 descarta o lote, porque o servidor recusaria sempre. Pontos com mais de 24 h saem antes do envio
+  pelo mesmo motivo;
+- gravar um ponto nunca espera a rede: só as escritas no armazenamento são serializadas;
+- antes de marcar como entregue, o app envia o que está na fila, porque depois o servidor recusa pontos.
+
+**Perguntas de entrevista que este código responde**
+- O que acontece se o entregador perder sinal no meio da rota? Os pontos ficam no aparelho e saem em
+  ordem quando a conexão volta, inclusive depois de fechar o app.
+- E se a resposta do envio se perder? O app reenvia o mesmo lote; a chave `(entrega, recordedAt)` no
+  servidor torna o reenvio inofensivo.
+- Por que não apagar o lote antes de enviar? Porque um envio que falha perderia os pontos.
+- Como trocar o GPS simulado pelo real? Troca-se a fonte do ponto por `expo-location`; a fila continua igual.
+
 ## Loja e painel do vendedor (`apps/web`)
 
 Um app Next.js só, com duas áreas: a loja em `/` e o painel do vendedor em `/seller`. O navegador

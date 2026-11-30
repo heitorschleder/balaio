@@ -14,6 +14,30 @@ cart, checkout, card and Pix payment) and the seller dashboard (products). The c
 Native with Expo) does the courier's side from a phone, with sandbox GPS and an offline queue for
 positions.
 
+## Demo
+
+Recorded by Playwright against `docker compose up` here and the Vintém sandbox, with sample data
+created through the APIs.
+
+A shopper opens a sample seller's store, filters by category, adds two bags of coffee to the cart,
+checks out with a delivery address and pays by card through Vintém.
+
+![Storefront: seller's store, category filter, product, cart, checkout and card payment](docs/images/demo-storefront.gif)
+
+A seller signs in with an API key, creates a product as a draft, puts it on sale and opens it in the
+store.
+
+![Seller dashboard: sign in, product list, new product, draft to active, store page](docs/images/demo-seller.gif)
+
+The courier app (web build at 390 px): a new courier claims a package from a paid order, confirms
+pickup, sends sandbox GPS points and marks it delivered.
+
+<img src="docs/images/demo-courier.gif" width="390" alt="Courier app: sign in, claim a package, pickup, sandbox GPS, delivered">
+
+To record them again, with both stacks up and ffmpeg installed: `npm run demo` in `apps/web`, and
+`npm run export:web && npm run demo` in `apps/courier` (its [README](apps/courier/README.md) explains
+`DEMO_CLEAR_AVAILABLE` for a stack with packages left waiting).
+
 ## Architecture
 
 ```
@@ -26,12 +50,34 @@ libs/reliability   spring-outbox-idempotency-starter, vendored as source (ADR 00
 apps/web           Next.js 16, React 19, TypeScript: storefront and seller dashboard (ADR 0006)
 ```
 
-```
-operator ──HTTP (admin token)──▶ catalog ──▶ catalog DB (source of truth)
-seller   ──HTTP (API key)──────▶    │            └── search_outbox
-shopper  ──HTTP──────────────────▶  │                     │
-                                    │        indexer (leases rows, bulk, external versions)
-                                    └── /search ──▶ OpenSearch alias "products" ◀──┘
+```mermaid
+flowchart LR
+  shopper["Shopper (browser)"] --> web["web<br/>Next.js BFF"]
+  seller["Seller (browser)"] --> web
+  operator["Operator"] -- "admin token" --> catalog
+  web -- "server components, actions" --> catalog
+  web --> orders
+  courierapp["Courier app<br/>React Native"] -- "courier key" --> shipping
+  buyer["Buyer"] -- "GET /tracking, WebSocket" --> shipping
+
+  subgraph balaio["Balaio services"]
+    catalog["catalog<br/>Spring Boot"]
+    orders["orders<br/>Spring Boot"]
+    shipping["shipping<br/>Spring Boot"]
+  end
+
+  catalog --- catalogdb[("catalog DB<br/>sellers, products,<br/>search_outbox")]
+  catalogdb -- "indexer (external versions)" --> opensearch[("OpenSearch<br/>alias products")]
+  catalog -- "/search" --> opensearch
+
+  orders -- "GET /products/{id}" --> catalog
+  orders --- ordersdb[("orders DB<br/>carts, orders, stock,<br/>payment attempts, outbox")]
+  orders -- "card and Pix, Idempotency-Key balaio:{attempt}" --> vintem["Vintém payments<br/>(separate repo)"]
+  vintem -. "webhooks payment.* (optional)" .-> orders
+
+  ordersdb -- "outbox relay" --> kafka[["Kafka<br/>balaio.orders.v1"]]
+  kafka -- "order.confirmed, inbox" --> shipping
+  shipping --- shippingdb[("shipping DB<br/>shipments, timeline,<br/>couriers, GPS points")]
 ```
 
 Postgres holds sellers and products. Every product write also marks the product in `search_outbox`,
@@ -53,11 +99,6 @@ answers 503, and the backlog drains when it comes back.
 
 ### Web app
 
-```
-browser ──▶ web (Next.js) ──server components and actions──▶ catalog, orders
-              cookies: cart id, seller API key (httpOnly)
-```
-
 The browser only talks to the web app. Pages read from the services on the server; every write is a
 server action. The seller's API key and the cart id live in httpOnly cookies. Checkout asks for the
 delivery address (CEP, state, city, district, street, number), which the orders service requires and
@@ -68,14 +109,27 @@ the page loaded, so an edit made meanwhile in another tab is reported instead of
 
 ### Orders and payment
 
-```
-shopper ──▶ orders ──GET /products/{id}──▶ catalog
-              │
-              ├── orders DB: carts, orders, stock, reservations, payment attempts
-              │
-              ├──card authorize/capture/void/refund, Pix charge──▶ Vintém payments (separate repo)
-              │◀── webhooks payment.* (optional) ─────────────────┘
-              └── reconciler: expires orders, retries captures, polls Pix, finds lost responses
+```mermaid
+sequenceDiagram
+  autonumber
+  participant S as Shopper (web)
+  participant O as orders
+  participant DB as orders DB
+  participant V as Vintém payments
+  participant K as Kafka
+
+  S->>O: POST /carts/{id}/checkout
+  O->>DB: one transaction: order AWAITING_PAYMENT,<br/>stock reserved (UPDATE … WHERE available >= q)
+  S->>O: POST /orders/{id}/payments, Idempotency-Key
+  O->>DB: payment attempt for this key
+  O->>V: authorize, Idempotency-Key balaio:{attempt}
+  V-->>O: AUTHORIZED
+  O->>V: capture, balaio:{attempt}:capture
+  V-->>O: CAPTURED
+  O->>DB: one transaction: order CONFIRMED,<br/>reservation committed, outbox row order.confirmed
+  O-->>S: 200 CONFIRMED (same key again: same answer, no new charge)
+  Note over O,V: Vintém down: 503 with Retry-After, stock stays reserved.<br/>The reconciler retries captures, finds lost responses by description,<br/>and after 15 min unpaid cancels: stock released, authorization voided.
+  DB-->>K: outbox relay publishes order.confirmed
 ```
 
 Checkout reserves stock in the transaction that creates the order. Paying sends the order to Vintém
@@ -86,13 +140,29 @@ later refunded.
 
 ### Shipping and tracking
 
-```
-orders ──(same transaction as CONFIRMED)──▶ outbox_message ──relay──▶ Kafka balaio.orders.v1
-                                                                          │ order.confirmed
-shipping ◀── inbox (drops redeliveries) ◀─────────────────────────────────┘
-   ├── shipping DB: shipments (one per seller), timeline, couriers, GPS points
-   ├── courier ──HTTP (API key)──▶ claim, pick up, positions, deliver
-   └── buyer ◀── GET /tracking/{code} and WebSocket /ws/tracking/{code}
+```mermaid
+sequenceDiagram
+  autonumber
+  participant K as Kafka
+  participant SH as shipping
+  participant C as Courier app
+  participant B as Buyer (WebSocket)
+
+  K->>SH: order.confirmed
+  SH->>SH: inbox drops redeliveries,<br/>one shipment per seller, code BL…
+  C->>SH: GET /courier/shipments/available (no street, no tracking code)
+  C->>SH: POST /courier/shipments/{id}/claim
+  SH-->>C: ASSIGNED, code and address (a second courier gets 409)
+  B->>SH: WS /ws/tracking/{code}
+  SH-->>B: snapshot
+  C->>SH: pickup
+  SH-->>B: status PICKED_UP
+  loop every 5 s, queued on the phone while offline
+    C->>SH: POST positions (resends deduplicated)
+    SH-->>B: position as lat and lng (the street is never sent)
+  end
+  C->>SH: deliver
+  SH-->>B: status DELIVERED, socket closes 1000
 ```
 
 A paid order queues `order.confirmed` in the transaction that confirms it. The vendored outbox relay

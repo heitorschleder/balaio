@@ -47,6 +47,22 @@ npm run e2e                            # set COMPOSE_PROJECT_NAME if the stack r
 SCREENSHOTS=1 npm run e2e              # also saves every screen at 390 and 1440 px to e2e/screenshots/
 ```
 
+## Demo recording
+
+`npm run demo` records the GIF in the root README (`docs/images/demo-courier.gif`) at 390 px. A new
+courier claims, picks up and delivers a package from a real order, paid by Pix through the Vintém
+sandbox, so both stacks must be running. It needs the web build and ffmpeg:
+
+```bash
+npm run export:web
+npm run demo
+```
+
+The recording should show only its own package. If earlier orders left packages waiting for a
+courier (the web demo and the web e2e payment tests each leave one), the demo stops and says how
+many. `DEMO_CLEAR_AVAILABLE=1 npm run demo` has a "Demo dispatcher (sample)" courier deliver them
+first. That writes delivery events on those sandbox orders, which is why it is opt-in.
+
 ## Layout
 
 ```

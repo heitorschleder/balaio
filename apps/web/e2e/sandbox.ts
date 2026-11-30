@@ -14,10 +14,10 @@ export interface Seller {
   apiKey: string;
 }
 
-/** A fresh seller, so tests never share products or stock. */
-export async function createSeller(request: APIRequestContext): Promise<Seller> {
+/** A fresh seller, so tests never share products or stock. Demos pass a display name. */
+export async function createSeller(request: APIRequestContext, displayName?: string): Promise<Seller> {
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
-  const name = `E2E Loja ${slug.slice(4)}`;
+  const name = displayName ?? `E2E Loja ${slug.slice(4)}`;
   const response = await request.post(`${CATALOG_URL}/admin/sellers`, {
     headers: { Authorization: `Bearer ${ADMIN_TOKEN}` },
     data: { slug, name },
@@ -30,11 +30,17 @@ export async function createSeller(request: APIRequestContext): Promise<Seller> 
 export async function createProduct(
   request: APIRequestContext,
   seller: Seller,
-  { title, priceMinor, stock = 10, categorySlug = "cozinha" }: { title: string; priceMinor: number; stock?: number; categorySlug?: string },
+  {
+    title,
+    priceMinor,
+    stock = 10,
+    categorySlug = "cozinha",
+    sku = `E2E-${randomUUID().slice(0, 8)}`,
+  }: { title: string; priceMinor: number; stock?: number; categorySlug?: string; sku?: string },
 ): Promise<string> {
   const response = await request.post(`${CATALOG_URL}/seller/products`, {
     headers: { Authorization: `Bearer ${seller.apiKey}` },
-    data: { sku: `E2E-${randomUUID().slice(0, 8)}`, title, categorySlug, priceMinor, currency: "BRL", status: "ACTIVE" },
+    data: { sku, title, categorySlug, priceMinor, currency: "BRL", status: "ACTIVE" },
   });
   expect(response.ok(), `create product → ${response.status()}`).toBeTruthy();
   const id: string = (await response.json()).id;

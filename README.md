@@ -59,7 +59,9 @@ browser ──▶ web (Next.js) ──server components and actions──▶ cat
 ```
 
 The browser only talks to the web app. Pages read from the services on the server; every write is a
-server action. The seller's API key and the cart id live in httpOnly cookies. The pay form keeps an
+server action. The seller's API key and the cart id live in httpOnly cookies. Checkout asks for the
+delivery address (CEP, state, city, district, street, number), which the orders service requires and
+the shipment copies. The pay form keeps an
 Idempotency-Key minted on the server, so a double click charges once, and a declined card gives the
 form a new key for the next card. A seller's save sends `If-Match` with the version
 the page loaded, so an edit made meanwhile in another tab is reported instead of overwritten.

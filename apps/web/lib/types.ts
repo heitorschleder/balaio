@@ -141,3 +141,14 @@ export interface OrderView {
   payment?: OrderPayment;
   createdAt: string;
 }
+
+/** Where the order ships. The orders service requires it at checkout; the recipient defaults to the buyer. */
+export interface ShippingAddress {
+  postalCode: string;
+  street: string;
+  number: string;
+  complement?: string;
+  district: string;
+  city: string;
+  state: string;
+}

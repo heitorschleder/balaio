@@ -326,6 +326,11 @@ chega (timeout, 503), o pedido já está `PAYMENT_PENDING`: a página diz que o 
 e se atualiza, e o serviço de pedidos recusa outro pagamento até o reconciliador resolver o
 primeiro. O botão fica desabilitado enquanto a action roda.
 
+**Endereço de entrega.** O checkout pede CEP, UF, cidade, bairro, rua e número (complemento é
+opcional). O serviço de pedidos exige o endereço desde as entregas, e a entrega copia o endereço do
+pedido. O app confere os mesmos limites do serviço antes de chamar, e uma recusa devolve todos os
+campos preenchidos, inclusive a UF.
+
 **Voltar ao pedido.** O cookie do carrinho continua apontando para o carrinho depois do checkout.
 Quem fecha a aba para pagar o Pix no banco volta pelo carrinho, que mostra o link do pedido. A
 página do pedido mostra o número completo com um botão de copiar. Ids que vêm da URL são checados

@@ -55,6 +55,11 @@ describe("parseAddress", () => {
     expect(parseAddress(form({ ...valid, city: "" }))).toEqual({ ok: false, error: "Enter the city (up to 80 characters)." });
   });
 
+  it("names the fields in the order the form shows them", () => {
+    expect(parseAddress(form({ ...valid, state: "", street: "" }))).toEqual({ ok: false, error: "Choose the state." });
+    expect(parseAddress(form({ ...valid, street: "", city: "" }))).toEqual({ ok: false, error: "Enter the city (up to 80 characters)." });
+  });
+
   it("refuses a complement over 80 characters", () => {
     expect(parseAddress(form({ ...valid, complement: "x".repeat(81) }))).toEqual({
       ok: false,

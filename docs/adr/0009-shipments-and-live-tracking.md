@@ -2,6 +2,7 @@
 
 - Status: proposed
 - Date: 2026-11-29
+- Numbered 0008 until the M4 merge took 0006; the Flyway migration comments still say 0008.
 
 ## Context and problem
 

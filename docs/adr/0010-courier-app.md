@@ -2,6 +2,7 @@
 
 - Status: proposed
 - Date: 2026-11-29
+- Numbered 0009 until the M4 merge took 0006.
 
 ## Context and problem
 

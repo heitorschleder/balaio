@@ -6,6 +6,8 @@ import { useSession } from './SessionContext';
 export type Remote<T> = {
   data: T | null;
   error: string | null;
+  /** What the last failed load threw, for screens that react to a specific status. */
+  failure: unknown;
   loading: boolean;
   refreshing: boolean;
   /** Loads again; `refreshing` is true while it runs if there is data on screen already. */
@@ -18,6 +20,7 @@ export function useRemote<T>(load: () => Promise<T>): Remote<T> {
   const { handleError } = useSession();
   const [data, setDataState] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<unknown>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const hasData = useRef(false);
@@ -30,7 +33,9 @@ export function useRemote<T>(load: () => Promise<T>): Remote<T> {
       hasData.current = true;
       setDataState(next);
       setError(null);
+      setFailure(null);
     } catch (e) {
+      setFailure(e);
       setError(handleError(e));
     } finally {
       setLoading(false);
@@ -46,5 +51,5 @@ export function useRemote<T>(load: () => Promise<T>): Remote<T> {
 
   const setData = useCallback((update: (current: T | null) => T | null) => setDataState(update), []);
 
-  return { data, error, loading, refreshing, reload, setData };
+  return { data, error, failure, loading, refreshing, reload, setData };
 }

@@ -99,7 +99,8 @@ function AvailableRow({ shipment, claiming, disabled, onClaim }: RowProps) {
 }
 
 const styles = StyleSheet.create({
-  list: { flexGrow: 1, backgroundColor: colors.surface },
+  // A phone app first: on a wide window the list keeps a readable width instead of stretching.
+  list: { flexGrow: 1, width: '100%', maxWidth: 640, alignSelf: 'center', backgroundColor: colors.surface },
   notice: { padding: space(3) },
   row: {
     flexDirection: 'row',

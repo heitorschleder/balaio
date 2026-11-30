@@ -19,6 +19,7 @@ export default function TabsLayout() {
     <Tabs
       screenOptions={{
         headerRight: () => <SignOut />,
+        sceneStyle: { backgroundColor: colors.bg },
         headerTitleStyle: { color: colors.text, fontSize: text.lg, fontWeight: weight.semibold },
         headerStyle: { backgroundColor: colors.surface },
         headerShadowVisible: false,

@@ -138,7 +138,7 @@ export function ShipmentScreen() {
                 onPress={() => setChoosingReason(true)}
               />
             ) : (
-              <View style={styles.reasons} accessibilityRole="radiogroup" accessibilityLabel="Why did the delivery fail?">
+              <View style={styles.reasons} accessibilityLabel="Why did the delivery fail?">
                 <Text style={styles.heading}>Why did the delivery fail?</Text>
                 {FAILURE_REASONS.map(({ reason, label }) => (
                   <Button

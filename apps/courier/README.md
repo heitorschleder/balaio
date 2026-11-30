@@ -47,6 +47,17 @@ npm run e2e                            # set COMPOSE_PROJECT_NAME if the stack r
 SCREENSHOTS=1 npm run e2e              # also saves every screen at 390 and 1440 px to e2e/screenshots/
 ```
 
+## Demo recording
+
+`npm run demo` records the GIF in the root README (`docs/images/demo-courier.gif`) at 390 px. A new
+courier claims, picks up and delivers a package from a real order, paid by Pix through the Vintém
+sandbox, so both stacks must be running. It needs the web build and ffmpeg:
+
+```bash
+npm run export:web
+npm run demo
+```
+
 ## Layout
 
 ```

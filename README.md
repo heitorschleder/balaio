@@ -172,6 +172,7 @@ winner per package), pick them up, send GPS points and deliver. Buyers see the s
 the live position, never the street, over HTTP or a WebSocket that pushes each change after it commits.
 
 A study guide in Portuguese explains each part: [docs/how-it-works.pt-BR.md](docs/how-it-works.pt-BR.md).
+The case study covers the decisions, how they are tested and what review caught: [docs/case-study.md](docs/case-study.md).
 
 ## Run locally
 

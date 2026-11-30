@@ -4,10 +4,48 @@ Guia de estudo: o que cada parte faz, por que foi feita assim e o que perguntari
 
 ## Visão geral
 
-O Balaio é um marketplace com vários vendedores, com três serviços. O `catalog` guarda vendedores e
-produtos. O `orders` cuida de carrinho, checkout, estoque e pagamento. O `shipping` cuida das entregas e
-do rastreio. O `catalog` guarda vendedores e produtos no Postgres e oferece busca no OpenSearch. O Postgres é a fonte da verdade. O OpenSearch é
-uma projeção, que dá para reconstruir a qualquer momento a partir do banco.
+O Balaio é um marketplace com vários vendedores. São três serviços Spring Boot, cada um com seu
+próprio Postgres, e dois apps:
+
+- `catalog` guarda vendedores e produtos e oferece busca no OpenSearch. O Postgres é a fonte da
+  verdade; o OpenSearch é uma projeção que dá para reconstruir a qualquer momento a partir do banco.
+- `orders` cuida de carrinho, checkout, estoque e pagamento pelo Vintém, numa saga.
+- `shipping` transforma o pedido pago em entregas, uma por vendedor, e mostra o rastreio ao vivo.
+- `apps/web` é a loja e o painel do vendedor (Next.js). `apps/courier` é o app do entregador
+  (React Native com Expo).
+
+Para uma leitura em inglês, com as decisões e o que a revisão pegou, veja o
+[estudo de caso](case-study.md).
+
+### Mapa
+
+| Parte | Pasta | Seção deste guia | ADRs |
+|---|---|---|---|
+| Vendedores, produtos, busca | `services/catalog` | Vendedores e chaves de API → Paginação | [0002](adr/0002-sellers-products-and-optimistic-locking.md), [0003](adr/0003-search-projection.md) |
+| Carrinho, checkout, pagamento | `services/orders` | Pedidos; A saga do pedido | [0004](adr/0004-vendored-payments-sdk.md), [0005](adr/0005-order-saga.md) |
+| Estoque | `services/orders` | Estoque: livro de movimentos e ajustes | [0007](adr/0007-inventory-stays-in-orders.md) |
+| Eventos do pedido | `services/orders`, `libs/reliability` | Do pedido pago à entrega | [0008](adr/0008-order-events-over-kafka.md) |
+| Entregas e rastreio | `services/shipping` | Entregas, entregadores e rastreio ao vivo | [0009](adr/0009-shipments-and-live-tracking.md) |
+| App do entregador | `apps/courier` | O app do entregador | [0010](adr/0010-courier-app.md) |
+| Loja e painel | `apps/web` | Loja e painel do vendedor | [0006](adr/0006-web-app.md) |
+
+### Roteiro de 5 minutos
+
+Como apresentar o Balaio numa entrevista, nesta ordem:
+
+1. **O problema (30 s).** Três partes que não compartilham um banco de dados: o estoque, o pagamento num serviço
+   externo e quem entrega. A última unidade vende uma vez, o comprador paga uma vez, e o pedido pago
+   nunca se perde a caminho da entrega.
+2. **Estoque (45 s).** Reservar é um `UPDATE` condicional na transação do pedido: dez checkouts para
+   três unidades dão três pedidos. Por que o estoque ficou no `orders` (ADR 0007).
+3. **Pagamento (90 s).** A saga: chaves de idempotência derivadas da tentativa, transações curtas,
+   o reconciliador, que acha pela descrição um pagamento cuja resposta se perdeu. Termine com
+   o bug da ordem dos UUIDs (seção "O que a revisão pegou").
+4. **Do pedido à entrega (60 s).** Outbox na transação que confirma, Kafka, inbox no `shipping`. Kafka
+   fora do ar: o pagamento funciona e as entregas aparecem uns 7 s depois que ele volta.
+5. **Rastreio (45 s).** Quem pega o pacote é decidido por um `UPDATE` condicional. Os pontos de GPS
+   usam como chave a hora em que o celular os gravou. A visão pública nunca mostra a rua.
+6. **Limites (30 s).** Sem teste de carga, uma instância de WebSocket, um único lojista no Vintém.
 
 ## Vendedores e chaves de API
 
@@ -156,6 +194,32 @@ mesmo estado.
 **Relógio.** Os horários de "verificar de novo" (`next_check_at`) usam o relógio do Postgres, o mesmo
 que o `claimDue` compara. O relógio da JVM e o do container podiam divergir alguns milissegundos, e
 "vencido agora" deixava de estar vencido.
+
+**O que a revisão pegou (M2F).** A revisão do PR da saga apontou estes problemas como menores. Eles
+ficaram para depois e foram corrigidos num PR de acompanhamento (balaio#4), cada um com um teste que
+falhava antes:
+- **Um pedido ruim travava o reconciliador.** Ele só tratava erro do Vintém. Um erro de banco no
+  cancelamento de um pedido (um deadlock, por exemplo) encerrava a rodada antes das capturas e
+  estornos, e isso se repetia em toda rodada. Agora cada expiração e cada tentativa roda no seu
+  próprio try/catch. O teste usa um trigger do Postgres para fazer o cancelamento de um pedido falhar
+  (`ReconcilerIsolationTest`).
+- **A ordem dos UUIDs.** Para não haver deadlock, `release` passou a travar as linhas de estoque em
+  ordem de produto, como o checkout. Não bastou: o checkout ordenava com `UUID.compareTo` do Java, que
+  compara dois `long` com sinal, e o Postgres compara os bytes. Um UUID que começa com `8`–`f` vem
+  antes no Java e depois no Postgres. Os dois caminhos ainda travavam em ordens diferentes, e só o
+  teste novo mostrou isso: ele segura o lock de uma linha por outra conexão e confere qual linha cada
+  caminho tenta pegar em seguida. O checkout agora ordena pela string do
+  UUID, que é a ordem do Postgres.
+- **Reenvio contra desistência.** O reconciliador podia marcar uma tentativa como "nunca enviada" no
+  instante em que o comprador reenviava a mesma chave. O Vintém autorizava uma tentativa já `FAILED`,
+  a autorização era cancelada e a chave passava a responder 422. Agora o reenvio atualiza a tentativa
+  (`updated_at`), e o reconciliador só desiste se nada mudou desde que a leu
+  (`PaymentRecoveryTest.resendDuringAbandonWins`). Isso depende de a folga de 30 s ser maior que a
+  chamada mais longa do SDK (cerca de 11 s), e nada no código amarra os dois valores.
+- **Pix para pedido cancelado.** Com o Vintém fora por mais de 15 minutos, o reconciliador recriava o
+  Pix perdido e gerava uma cobrança viva para um pedido morto. Agora, com o pedido cancelado, a cobrança
+  é procurada pela descrição e nunca criada de novo
+  (`PaymentRecoveryTest.pixForACancelledOrderIsNotCreatedAgain`).
 
 **Perguntas de entrevista que este código responde**
 - Como evitar cobrança dupla num duplo clique? Mesma chave → mesma tentativa → mesma chave no Vintém.

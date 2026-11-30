@@ -58,6 +58,11 @@ npm run export:web
 npm run demo
 ```
 
+The recording should show only its own package. If earlier orders left packages waiting for a
+courier (the web demo and the web e2e payment tests each leave one), the demo stops and says how
+many. `DEMO_CLEAR_AVAILABLE=1 npm run demo` has a "Demo dispatcher (sample)" courier deliver them
+first. That writes delivery events on those sandbox orders, which is why it is opt-in.
+
 ## Layout
 
 ```

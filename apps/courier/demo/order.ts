@@ -79,3 +79,29 @@ export async function placePaidPixOrder(sellerName: string): Promise<string> {
   }
   throw new Error(`order ${order.id} was not confirmed within 60 s of the Pix payment`);
 }
+
+const SHIPPING_URL = process.env.SHIPPING_URL ?? 'http://localhost:8422';
+
+/** Packages waiting for any courier, oldest first, as the app's Available tab lists them. */
+export async function waitingPackages(courierKey: string): Promise<{ id: string; sellerName: string }[]> {
+  return call('GET', `${SHIPPING_URL}/courier/shipments/available?limit=100`, undefined, { Authorization: `Bearer ${courierKey}` });
+}
+
+/**
+ * Has a dispatcher courier deliver every package still waiting, so the recording shows one package.
+ * It writes delivery events on those sandbox orders, so the demo only does it when asked
+ * (DEMO_CLEAR_AVAILABLE=1).
+ */
+export async function deliverWaitingPackages(dispatcherKey: string): Promise<number> {
+  const auth = { Authorization: `Bearer ${dispatcherKey}` };
+  let delivered = 0;
+  for (let waiting = await waitingPackages(dispatcherKey); waiting.length > 0; waiting = await waitingPackages(dispatcherKey)) {
+    for (const { id } of waiting) {
+      await call('POST', `${SHIPPING_URL}/courier/shipments/${id}/claim`, undefined, auth);
+      await call('POST', `${SHIPPING_URL}/courier/shipments/${id}/pickup`, undefined, auth);
+      await call('POST', `${SHIPPING_URL}/courier/shipments/${id}/deliver`, undefined, auth);
+      delivered++;
+    }
+  }
+  return delivered;
+}

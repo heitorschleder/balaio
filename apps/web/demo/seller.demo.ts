@@ -1,22 +1,31 @@
-import { expect, test } from "@playwright/test";
+import { expect, request as playwrightRequest, test } from "@playwright/test";
 import { statSync } from "node:fs";
-import { createProduct, createSeller } from "../e2e/sandbox";
+import { createProduct, createSeller, type Seller } from "../e2e/sandbox";
 import { hold, saveGif } from "./record";
 
 const typing = { delay: 40 };
 
-test("records a seller listing a product", async ({ page, request }) => {
-  // A fresh sample seller per run, so the product list shows exactly these products.
-  const seller = await createSeller(request, "Ateliê Barro Vivo (sample)");
-  await createProduct(request, seller, { title: "Caneca de cerâmica 300 ml", priceMinor: 5900 });
-  await createProduct(request, seller, { title: "Prato raso de cerâmica 27 cm", priceMinor: 8400 });
+let seller: Seller;
 
+// Seeded before the page exists, so the recording does not open on a blank screen while it runs.
+test.beforeAll(async () => {
+  const request = await playwrightRequest.newContext();
+  // A fresh sample seller per run, so the product list shows exactly these products.
+  seller = await createSeller(request, "Ateliê Barro Vivo (sample)");
+  await createProduct(request, seller, { title: "Caneca de cerâmica 300 ml", priceMinor: 5900, sku: "ABV-001" });
+  await createProduct(request, seller, { title: "Prato raso de cerâmica 27 cm", priceMinor: 8400, sku: "ABV-002" });
+  await request.dispose();
+});
+
+test("records a seller listing a product", async ({ page }) => {
   await page.goto("/seller/login");
   await hold(page, 1000);
   await page.getByLabel("API key").pressSequentially(seller.apiKey, { delay: 15 });
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/seller\/products$/);
   await expect(page.getByRole("row").filter({ hasText: "Caneca de cerâmica 300 ml" })).toContainText("R$ 59,00");
+  // This GIF is public: no test-run SKUs on screen.
+  await expect(page.getByRole("table")).not.toContainText("E2E-");
   await hold(page, 2500);
 
   await page.getByRole("link", { name: "New product" }).click();

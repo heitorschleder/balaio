@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { statSync } from "node:fs";
-import { ORDERS_URL, vintemIsUp } from "../e2e/sandbox";
+import { CATALOG_URL, ORDERS_URL, vintemIsUp } from "../e2e/sandbox";
 import { hold, saveGif } from "./record";
 
 /**
@@ -38,14 +38,19 @@ test("records a shopper buying by card", async ({ page, request }) => {
     expect(received.ok(), `restock → ${received.status()}`).toBeTruthy();
   }
 
-  await page.goto("/");
-  await page.getByRole("searchbox", { name: "Search products" }).pressSequentially("café", typing);
-  await page.getByRole("button", { name: "Search" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("7 products");
+  // The sample seller's store: e2e runs add products of their own sellers, never to a sample seller,
+  // so these screens show sample data only. Counts come from the API, not from memory.
+  const count = async (query: string) =>
+    (await (await request.get(`${CATALOG_URL}/search?seller=casa-aroma&${query}`)).json()).total as number;
+  const [all, coffee] = [await count("size=1"), await count("category=cafe&size=1")];
+
+  await page.goto("/sellers/casa-aroma");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Casa Aroma (sample)");
+  await expect(page.getByRole("heading", { level: 2, name: /products?$/ })).toContainText(`${all} products`);
   await hold(page);
 
   await page.getByRole("link", { name: /^Cafés e chás/ }).first().click();
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("5 products");
+  await expect(page.getByRole("heading", { level: 2, name: /products?$/ })).toContainText(`${coffee} products`);
   await hold(page);
 
   await page.getByRole("link", { name: "Café em grãos descafeinado 250 g" }).click();

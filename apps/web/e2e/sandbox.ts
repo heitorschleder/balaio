@@ -30,11 +30,17 @@ export async function createSeller(request: APIRequestContext, displayName?: str
 export async function createProduct(
   request: APIRequestContext,
   seller: Seller,
-  { title, priceMinor, stock = 10, categorySlug = "cozinha" }: { title: string; priceMinor: number; stock?: number; categorySlug?: string },
+  {
+    title,
+    priceMinor,
+    stock = 10,
+    categorySlug = "cozinha",
+    sku = `E2E-${randomUUID().slice(0, 8)}`,
+  }: { title: string; priceMinor: number; stock?: number; categorySlug?: string; sku?: string },
 ): Promise<string> {
   const response = await request.post(`${CATALOG_URL}/seller/products`, {
     headers: { Authorization: `Bearer ${seller.apiKey}` },
-    data: { sku: `E2E-${randomUUID().slice(0, 8)}`, title, categorySlug, priceMinor, currency: "BRL", status: "ACTIVE" },
+    data: { sku, title, categorySlug, priceMinor, currency: "BRL", status: "ACTIVE" },
   });
   expect(response.ok(), `create product → ${response.status()}`).toBeTruthy();
   const id: string = (await response.json()).id;

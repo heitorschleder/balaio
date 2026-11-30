@@ -19,10 +19,10 @@ positions.
 Recorded by Playwright against `docker compose up` here and the Vintém sandbox, with sample data
 created through the APIs.
 
-A shopper searches the sample catalog, filters by category, adds two bags of coffee to the cart,
+A shopper opens a sample seller's store, filters by category, adds two bags of coffee to the cart,
 checks out with a delivery address and pays by card through Vintém.
 
-![Storefront: search, category filter, product, cart, checkout and card payment](docs/images/demo-storefront.gif)
+![Storefront: seller's store, category filter, product, cart, checkout and card payment](docs/images/demo-storefront.gif)
 
 A seller signs in with an API key, creates a product as a draft, puts it on sale and opens it in the
 store.
@@ -35,7 +35,8 @@ pickup, sends sandbox GPS points and marks it delivered.
 <img src="docs/images/demo-courier.gif" width="390" alt="Courier app: sign in, claim a package, pickup, sandbox GPS, delivered">
 
 To record them again, with both stacks up and ffmpeg installed: `npm run demo` in `apps/web`, and
-`npm run export:web && npm run demo` in `apps/courier`.
+`npm run export:web && npm run demo` in `apps/courier` (its [README](apps/courier/README.md) explains
+`DEMO_CLEAR_AVAILABLE` for a stack with packages left waiting).
 
 ## Architecture
 

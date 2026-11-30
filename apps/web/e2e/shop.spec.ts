@@ -1,0 +1,99 @@
+import { expect, test } from "@playwright/test";
+import { randomUUID } from "node:crypto";
+import { createProduct, createSeller, fillCard, payPixForOrder, placeOrder, vintemIsUp } from "./sandbox";
+
+/** A word no other product has, so search results belong to this test. */
+const uniqueWord = () => `zx${randomUUID().slice(0, 6)}`;
+
+test("search finds a published product, filters by category and opens it", async ({ page, request }) => {
+  const word = uniqueWord();
+  const seller = await createSeller(request);
+  await createProduct(request, seller, { title: `Bule ${word}`, priceMinor: 6990 });
+  await createProduct(request, seller, { title: `Chá ${word}`, priceMinor: 1490, categorySlug: "cafe" });
+
+  await page.goto(`/?q=${word}`);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("2 products");
+
+  await page.getByRole("link", { name: /^Cozinha/ }).first().click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("1 product");
+  await expect(page.getByRole("link", { name: "Remove the Cozinha filter" })).toBeVisible();
+
+  await page.getByRole("link", { name: `Bule ${word}` }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Bule ${word}`);
+  await expect(page.getByText("R$ 69,90")).toBeVisible();
+  await expect(page.getByRole("link", { name: seller.name })).toBeVisible();
+});
+
+test("a search with no results says how to proceed", async ({ page }) => {
+  await page.goto(`/?q=${uniqueWord()}&category=cozinha`);
+  await expect(page.getByText(/No products match/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Clear the filters" })).toBeVisible();
+});
+
+test("an unknown product is not found", async ({ page }) => {
+  await page.goto(`/products/${randomUUID()}`);
+  await expect(page.getByRole("heading", { name: "Not found" })).toBeVisible();
+});
+
+test("checkout refuses more than the stock and keeps the cart", async ({ page, request }) => {
+  const seller = await createSeller(request);
+  const product = await createProduct(request, seller, { title: `Garrafa ${uniqueWord()}`, priceMinor: 9490, stock: 1 });
+
+  await page.goto(`/products/${product}`);
+  await page.getByLabel("Quantity").selectOption("2");
+  await page.getByRole("button", { name: "Add to cart" }).click();
+  await expect(page.getByText("Added to your cart.")).toBeVisible();
+  await page.goto("/cart");
+  await expect(page.getByRole("link", { name: /Cart\s*\(2/ })).toBeVisible();
+  await page.getByLabel("Full name").fill("Ana Lima");
+  await page.getByLabel("Email").fill("ana@example.com");
+  await page.getByRole("button", { name: "Place order" }).click();
+
+  await expect(page.getByText(/not enough stock/)).toBeVisible();
+  await expect(page).toHaveURL(/\/cart$/);
+  await expect(page.getByLabel("Full name")).toHaveValue("Ana Lima");
+});
+
+test.describe("payments through Vintém", () => {
+  test.beforeEach(async ({ request }) => {
+    test.skip(!(await vintemIsUp(request)), "the Vintém sandbox is not running (start it from the vintem repository)");
+  });
+
+  test("a declined card, then another card on the same page, confirms the order once", async ({ page, request }) => {
+    const seller = await createSeller(request);
+    const product = await createProduct(request, seller, { title: `Prensa ${uniqueWord()}`, priceMinor: 8990 });
+    const orderId = await placeOrder(page, product);
+    await expect(page.getByText("Awaiting payment")).toBeVisible();
+
+    // Declined as do_not_honor, or as risk_declined once Vintém's velocity rule has seen this card often.
+    await fillCard(page, "4000 0000 0007 0005");
+    await page.getByRole("button", { name: "Pay by card" }).click();
+    await expect(page.getByText(/The last card was declined/)).toBeVisible();
+    await expect(page.getByLabel("Name on card")).toHaveValue("Ana Lima");
+    await expect(page.getByLabel("Card number")).toHaveValue("");
+
+    await page.getByLabel("Card number").fill("4111 1111 1111 1111");
+    await page.getByLabel("Security code").fill("123");
+    await page.getByRole("button", { name: "Pay by card" }).click();
+    await expect(page.getByText("Confirmed", { exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText("Paid by card.")).toBeVisible();
+
+    const order = await (await request.get(`${process.env.ORDERS_URL ?? "http://localhost:8421"}/orders/${orderId}`)).json();
+    expect(order.status).toBe("CONFIRMED");
+  });
+
+  test("Pix shows a code and confirms when the bank pays", async ({ page, request }) => {
+    const seller = await createSeller(request);
+    const product = await createProduct(request, seller, { title: `Moedor ${uniqueWord()}`, priceMinor: 12990 });
+    const orderId = await placeOrder(page, product);
+
+    await page.getByLabel("Pix").check();
+    await page.getByRole("button", { name: "Pay by Pix" }).click();
+    await expect(page.getByRole("heading", { name: "Pay with Pix" })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByLabel("Pix code")).toHaveValue(/^000201/);
+
+    await payPixForOrder(request, orderId);
+    // The page refreshes itself; the reconciler sees the Pix within about 5 seconds.
+    await expect(page.getByText("Paid by Pix.")).toBeVisible({ timeout: 30_000 });
+  });
+});

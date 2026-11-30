@@ -14,10 +14,10 @@ export interface Seller {
   apiKey: string;
 }
 
-/** A fresh seller, so tests never share products or stock. */
-export async function createSeller(request: APIRequestContext): Promise<Seller> {
+/** A fresh seller, so tests never share products or stock. Demos pass a display name. */
+export async function createSeller(request: APIRequestContext, displayName?: string): Promise<Seller> {
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
-  const name = `E2E Loja ${slug.slice(4)}`;
+  const name = displayName ?? `E2E Loja ${slug.slice(4)}`;
   const response = await request.post(`${CATALOG_URL}/admin/sellers`, {
     headers: { Authorization: `Bearer ${ADMIN_TOKEN}` },
     data: { slug, name },

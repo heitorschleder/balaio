@@ -22,7 +22,7 @@ async function typeKeyAndSubmit(key: string) {
 describe('SignInScreen', () => {
   it('rejects a key that does not look like a courier key, without a request', async () => {
     const client = fakeClient();
-    await render(withSession(<SignInScreen />, { client, keyStore: signedOut() }));
+    await render(withSession(<SignInScreen />, { client, keyStore: signedOut(), guard: false }));
 
     await typeKeyAndSubmit('sk_test_123');
 
@@ -32,7 +32,7 @@ describe('SignInScreen', () => {
 
   it('shows the not-recognised message on 401', async () => {
     const client = fakeClient({ mine: jest.fn().mockRejectedValue(new ApiError(401, 'unauthenticated', 'x')) });
-    await render(withSession(<SignInScreen />, { client, keyStore: signedOut() }));
+    await render(withSession(<SignInScreen />, { client, keyStore: signedOut(), guard: false }));
 
     await typeKeyAndSubmit(KEY);
 
@@ -42,7 +42,7 @@ describe('SignInScreen', () => {
 
   it('shows the connection message when the service is unreachable', async () => {
     const client = fakeClient({ mine: jest.fn().mockRejectedValue(new NetworkError(new TypeError('x'))) });
-    await render(withSession(<SignInScreen />, { client, keyStore: signedOut() }));
+    await render(withSession(<SignInScreen />, { client, keyStore: signedOut(), guard: false }));
 
     await typeKeyAndSubmit(KEY);
 
@@ -52,7 +52,7 @@ describe('SignInScreen', () => {
   it('signs in, stores the key and opens the deliveries', async () => {
     const keyStore = signedOut();
     const client = fakeClient();
-    await render(withSession(<SignInScreen />, { client, keyStore }));
+    await render(withSession(<SignInScreen />, { client, keyStore, guard: false }));
 
     await typeKeyAndSubmit(`  ${KEY} `);
 
@@ -63,7 +63,7 @@ describe('SignInScreen', () => {
   it('sends one request for a double press', async () => {
     let answer: () => void = () => {};
     const client = fakeClient({ mine: jest.fn(() => new Promise<never[]>((r) => (answer = () => r([])))) });
-    await render(withSession(<SignInScreen />, { client, keyStore: signedOut() }));
+    await render(withSession(<SignInScreen />, { client, keyStore: signedOut(), guard: false }));
 
     await typeKeyAndSubmit(KEY);
     await fireEvent.press(screen.getByRole('button', { name: 'Signing in…' }));
@@ -86,7 +86,7 @@ describe('session', () => {
 
   it('a 401 from any call signs out and deletes the key', async () => {
     const keyStore = memoryKeyStore(KEY);
-    await render(withSession(<Probe error={new ApiError(401, 'unauthenticated', 'x')} />, { keyStore }));
+    await render(withSession(<Probe error={new ApiError(401, 'unauthenticated', 'x')} />, { keyStore, guard: false }));
     expect(await screen.findByText('signedIn')).toBeTruthy();
 
     await fireEvent.press(screen.getByText('fail'));
@@ -96,7 +96,7 @@ describe('session', () => {
   });
 
   it('other errors keep the session', async () => {
-    await render(withSession(<Probe error={new NetworkError(new TypeError('x'))} />));
+    await render(withSession(<Probe error={new NetworkError(new TypeError('x'))} />, { guard: false }));
     expect(await screen.findByText('signedIn')).toBeTruthy();
 
     await fireEvent.press(screen.getByText('fail'));

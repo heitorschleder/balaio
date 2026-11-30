@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react';
+import { Text } from 'react-native';
 
 import type { Client } from '../api/client';
 import type { CourierShipment } from '../api/types';
 import { memoryKeyStore, type KeyStore } from '../session/keyStore';
-import { SessionProvider } from '../session/SessionContext';
+import { SessionProvider, useSession } from '../session/SessionContext';
 
 export const KEY = 'ck_test_' + 'A'.repeat(32);
 
@@ -27,13 +28,24 @@ export function fakeClient(overrides: Partial<FakeClient> = {}): FakeClient {
 
 export function withSession(
   ui: ReactNode,
-  { client = fakeClient(), keyStore = memoryKeyStore(KEY) }: { client?: FakeClient; keyStore?: KeyStore } = {},
+  {
+    client = fakeClient(),
+    keyStore = memoryKeyStore(KEY),
+    guard = true,
+  }: { client?: FakeClient; keyStore?: KeyStore; guard?: boolean } = {},
 ) {
   return (
     <SessionProvider keyStore={keyStore} makeClient={() => client as unknown as Client}>
-      {ui}
+      {guard ? <SignedIn>{ui}</SignedIn> : ui}
     </SessionProvider>
   );
+}
+
+/** Like the app's signed-in layout: screens render only with a session, and a sign-out replaces them. */
+function SignedIn({ children }: { children: ReactNode }) {
+  const { status } = useSession();
+  if (status === 'signedIn') return <>{children}</>;
+  return <Text>{status === 'loading' ? 'loading session' : 'signed out'}</Text>;
 }
 
 export function shipment(overrides: Partial<CourierShipment> = {}): CourierShipment {

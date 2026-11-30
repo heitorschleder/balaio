@@ -7,12 +7,15 @@ type Props = {
   onPress: () => void;
   variant?: 'primary' | 'secondary' | 'danger';
   disabled?: boolean;
+  /** Spoken name when the visible label alone is ambiguous (e.g. one Claim button per row). */
+  accessibilityLabel?: string;
 };
 
-export function Button({ label, onPress, variant = 'primary', disabled = false }: Props) {
+export function Button({ label, onPress, variant = 'primary', disabled = false, accessibilityLabel }: Props) {
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}

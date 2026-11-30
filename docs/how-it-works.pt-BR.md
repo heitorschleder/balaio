@@ -164,3 +164,58 @@ que o `claimDue` compara. O relógio da JVM e o do container podiam divergir alg
   transação do pedido.
 - Por que orquestração e não eventos? O fluxo cabe num serviço, o Vintém fala HTTP, e ainda não há
   outro consumidor. Kafka entra quando estoque e entregas virarem serviços próprios.
+
+## Loja e painel do vendedor (`apps/web`)
+
+Um app Next.js só, com duas áreas: a loja em `/` e o painel do vendedor em `/seller`. O navegador
+fala só com esse app; quem chama catálogo e pedidos é o servidor do Next (ADR 0006).
+
+**Leitura e escrita.** As páginas são server components: buscam os dados no catálogo ou no serviço
+de pedidos e devolvem HTML pronto. Toda escrita (pôr no carrinho, fechar o pedido, pagar, salvar um
+produto) é uma server action, uma função que roda no servidor e é chamada pelo `<form action>`. Os
+serviços Java não ficam expostos ao navegador e não precisam de CORS.
+
+**Cookies.** O id do carrinho e a chave do vendedor ficam em cookies httpOnly: o JavaScript da
+página não os lê. O cookie do vendedor vale só em `/seller` e é `SameSite=Strict`. No login, a chave
+é conferida em `GET /seller/me`, rota criada no catálogo para isso. Se o catálogo recusar a chave
+depois (401), a sessão acaba. Uma página que está renderizando não pode mudar cookie no Next, então
+ela redireciona para `/seller/session/end`, um route handler que apaga o cookie.
+
+**Pagamento sem cobrança dupla.** A página do pedido gera uma Idempotency-Key ao renderizar e a guarda
+no estado da action do formulário (`useActionState`). Um duplo clique ou um reenvio manda a mesma
+chave, e o serviço de pedidos cobra no máximo uma vez. Quando o cartão é recusado, aquele pagamento
+acabou: a action devolve uma chave nova, e o próximo cartão é um pagamento novo. Se a resposta não
+chega (timeout, 503), o pedido já está `PAYMENT_PENDING`: a página diz que o resultado está pendente
+e se atualiza, e o serviço de pedidos recusa outro pagamento até o reconciliador resolver o
+primeiro. O botão fica desabilitado enquanto a action roda.
+
+**Voltar ao pedido.** O cookie do carrinho continua apontando para o carrinho depois do checkout.
+Quem fecha a aba para pagar o Pix no banco volta pelo carrinho, que mostra o link do pedido. A
+página do pedido mostra o número completo com um botão de copiar. Ids que vêm da URL são checados
+como UUID antes de entrar na URL de um serviço, então um `..` nunca vira outro caminho.
+
+**Formulário que volta vazio.** O React 19 limpa o formulário depois de cada action. Depois de uma
+recusa, o app devolve validade e nome do cartão para preencher de novo, nunca número nem CVC. No
+formulário de produto, os campos são remontados a cada resposta (um contador de revisão como `key`),
+porque o reset não restaura o valor novo de um `<select>`.
+
+**Edição concorrente no painel.** A página de edição guarda a versão do produto num campo escondido
+e salva com `If-Match: "<versão>"`. Se outra aba salvou antes, o catálogo responde 412, nada é
+sobrescrito e a tela mostra "mudou desde que você abriu", com um link para recarregar.
+
+**Pix.** Enquanto o pagamento está pendente, um componente cliente chama `router.refresh()` a cada
+5 segundos. Quando o banco do sandbox paga, o reconciliador confirma o pedido e a página mostra
+"Pago por Pix" sozinha.
+
+**Falhas.** Busca fora do ar (OpenSearch) vira um aviso na página, não um erro 500. Pedidos fora do ar
+somem do contador do carrinho no cabeçalho, e o carrinho e o botão de adicionar explicam o problema.
+Com o catálogo fora do ar, o painel do vendedor mostra o aviso dentro do layout: um erro lançado
+pelo layout não cai no `error.tsx` do próprio segmento, por isso o layout trata o erro sozinho.
+
+**Perguntas de entrevista que este código responde**
+- Onde fica a chave de API do vendedor? Num cookie httpOnly; só o servidor do Next a lê e a envia ao
+  catálogo.
+- Por que a chave de idempotência nasce no servidor e não no clique? Para que reenviar o mesmo
+  formulário reuse a chave, e para que uma recusa troque a chave de propósito.
+- Por que um app e não dois? As duas áreas usam os mesmos tokens, o mesmo cliente HTTP e o mesmo
+  catálogo; dois builds seriam duplicação sem ganho.

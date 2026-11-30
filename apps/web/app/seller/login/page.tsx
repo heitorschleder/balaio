@@ -1,0 +1,36 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Notice } from "@/components/Notice";
+import { SandboxTag } from "@/components/SandboxTag";
+import { isSignInReason, SIGN_IN_REASONS } from "@/lib/seller-session";
+import { SignInForm } from "./SignInForm";
+import styles from "./login.module.css";
+
+export const metadata: Metadata = { title: "Seller sign in" };
+
+export default async function SellerLoginPage({ searchParams }: { searchParams: Promise<{ reason?: string }> }) {
+  const { reason } = await searchParams;
+  return (
+    <main className={styles.page}>
+      <div className={styles.panel}>
+        <div className={styles.brand}>
+          <span>Balaio seller dashboard</span>
+          <SandboxTag />
+        </div>
+        <h1>Sign in</h1>
+        <p className={styles.intro}>
+          Use your seller API key. It stays in a server-side session cookie; scripts in your browser never see it.
+        </p>
+        {isSignInReason(reason) && (
+          <div className="gap-bottom">
+            <Notice tone={reason === "signed-out" ? "info" : "error"}>{SIGN_IN_REASONS[reason]}</Notice>
+          </div>
+        )}
+        <SignInForm />
+        <p className={styles.footer}>
+          <Link href="/">Back to the storefront</Link>
+        </p>
+      </div>
+    </main>
+  );
+}

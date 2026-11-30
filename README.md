@@ -7,8 +7,9 @@ Nothing here sells real goods. This repository is a portfolio project.
 Status: two services are in place. The catalog has sellers with API keys, products with optimistic
 locking, and Portuguese full-text search with filters and facets on OpenSearch. The orders service
 has carts, checkout with stock reservations, and payment by card or Pix through the Vintém payments
-sandbox, run as a saga that confirms the order or compensates. Shipments, tracking and the apps come
-next.
+sandbox, run as a saga that confirms the order or compensates. A Next.js web app holds the storefront
+(search, cart, checkout, card and Pix payment) and the seller dashboard (products). Shipments,
+tracking and the courier app come next.
 
 ## Architecture
 
@@ -16,6 +17,7 @@ next.
 services/catalog   Spring Boot 3.5, Java 21, Postgres 16, Flyway, OpenSearch 2.19
 services/orders    Spring Boot 3.5, Java 21, Postgres 16, Flyway, Vintém Java SDK
 libs/vintem-sdk    the Vintém SDK, vendored as source (ADR 0004)
+apps/web           Next.js 16, React 19, TypeScript: storefront and seller dashboard (ADR 0006)
 ```
 
 ```
@@ -37,6 +39,20 @@ answers 503, and the backlog drains when it comes back.
 - [ADR 0003](docs/adr/0003-search-projection.md): search as a projection fed by an outbox
 - [ADR 0004](docs/adr/0004-vendored-payments-sdk.md): the payments SDK is vendored as source
 - [ADR 0005](docs/adr/0005-order-saga.md): checkout as an orchestrated saga with a reconciler
+- [ADR 0006](docs/adr/0006-web-app.md): one web app for shoppers and sellers, with the services behind it
+
+### Web app
+
+```
+browser ──▶ web (Next.js) ──server components and actions──▶ catalog, orders
+              cookies: cart id, seller API key (httpOnly)
+```
+
+The browser only talks to the web app. Pages read from the services on the server; every write is a
+server action. The seller's API key and the cart id live in httpOnly cookies. The pay form keeps an
+Idempotency-Key minted on the server, so a double click charges once, and a declined card gives the
+form a new key for the next card. A seller's save sends `If-Match` with the version
+the page loaded, so an edit made meanwhile in another tab is reported instead of overwritten.
 
 ### Orders and payment
 
@@ -74,8 +90,10 @@ docker compose up --build -d          # payments on localhost:8411
 docker compose up --build
 ```
 
-The catalog listens on `localhost:8420` (`CATALOG_PORT`) and the orders service on `localhost:8421`
-(`ORDERS_PORT`). Orders reaches Vintém at `http://host.docker.internal:8411` with Vintém's sample
+Open the storefront at <http://localhost:8423> (`WEB_PORT`) and the seller dashboard at
+<http://localhost:8423/seller>; sign in with a sample seller's key below. The web app is published
+on `127.0.0.1` only. The catalog listens on `localhost:8420` (`CATALOG_PORT`) and the orders service
+on `localhost:8421` (`ORDERS_PORT`). Orders reaches Vintém at `http://host.docker.internal:8411` with Vintém's sample
 merchant key; `VINTEM_BASE_URL` and `VINTEM_API_KEY` change them. The sandbox loads a sample
 catalog: three sample sellers and 41 sample products, all labeled "(sample)". OpenSearch is not
 published to the host.
@@ -195,6 +213,7 @@ Catalog (`:8420`):
 | `GET /products/{id}` | anyone | Active products only |
 | `GET /categories` | anyone | |
 | `GET /sellers/{slug}` | anyone | Name and active product count |
+| `GET /seller/me` | seller | The key's own seller: id, slug, name, active product count |
 | `POST /seller/products` | seller | `409 duplicate-sku` names the existing product |
 | `GET /seller/products` | seller | `status`, `page`, `size` |
 | `GET /seller/products/{id}` | seller | Returns an `ETag` |
@@ -235,6 +254,24 @@ versions arriving after newer ones, OpenSearch being unreachable, and an index r
 For orders: ten parallel checkouts for three units (three win, stock ends at zero), a double click on
 pay (one charge, one capture), a lost authorization response found again by the reconciler, a failed
 capture retried, a Pix charge paid after cancellation and refunded, and duplicate or forged webhooks.
+
+Web app (`apps/web`, Node 20):
+
+```bash
+cd apps/web
+npm ci
+npm run lint && npm run typecheck && npm test   # unit tests: money, search URLs, cart, payment keys, forms
+npm run dev                                     # on :8423, against the services from docker compose
+npx playwright install chromium                 # once
+npx playwright test                             # e2e against `docker compose up` (stop npm run dev first)
+SCREENSHOTS=1 npx playwright test screenshots   # every screen at 390 and 1440 px into e2e/screenshots/
+```
+
+The e2e tests create their own sellers, products and stock through the services, so they run on the
+sample data without touching it. They cover search with facets, an unknown product, checkout refused
+for lack of stock, the seller sign-in, a duplicate SKU and an edit made in another tab (412). With the
+Vintém sandbox running they also pay: a declined card and then a good one on the same page (one
+order confirmed), and Pix paid by the sandbox bank. Without Vintém those two are skipped with a reason.
 
 ## Decisions
 

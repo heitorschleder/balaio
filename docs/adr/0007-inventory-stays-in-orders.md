@@ -1,4 +1,4 @@
-# 0006 - Stock stays in the orders service, with a movement ledger
+# 0007 - Stock stays in the orders service, with a movement ledger
 
 - Status: proposed
 - Date: 2026-11-29
@@ -36,7 +36,7 @@ Stock stays in the orders database. Two changes:
 2. **Delta adjustments.** `POST /admin/stock/{product}/adjustments` with `{"delta": 5, "reason": …}` and
    an `Idempotency-Key`. It is one conditional `UPDATE … available + :delta WHERE available + :delta >= 0`,
    so it adds to whatever checkouts left. A write-off can never touch reserved units: it is refused with
-   `409 insufficient-stock`. The key runs through the vendored starter's `Idempotency` (ADR 0007). A retry
+   `409 insufficient-stock`. The key runs through the vendored starter's `Idempotency` (ADR 0008). A retry
    applies once, and a refused request leaves the key unused. `PUT` stays for first loads and recounts,
    and the ledger records it as `SET`.
 

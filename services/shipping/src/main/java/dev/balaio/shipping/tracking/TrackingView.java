@@ -6,7 +6,7 @@ import java.util.List;
 
 /**
  * A shipment as anyone holding its tracking code sees it. No street, number or recipient: the code is
- * printed on the package. The position is shown only while the package is on its way (ADR 0008).
+ * printed on the package. The position is shown only while the package is on its way (ADR 0009).
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record TrackingView(

@@ -1,4 +1,4 @@
-# 0009 - Courier app: Expo, sandbox GPS and an offline position queue
+# 0010 - Courier app: Expo, sandbox GPS and an offline position queue
 
 - Status: proposed
 - Date: 2026-11-29
@@ -6,7 +6,7 @@
 ## Context and problem
 
 Couriers work from a phone. They claim a package, pick it up, ride to the buyer and deliver it, and
-the buyer follows the package live (ADR 0008). Phones lose signal mid-route, answers to requests get
+the buyer follows the package live (ADR 0009). Phones lose signal mid-route, answers to requests get
 lost, apps get closed, and two couriers may tap Claim on the same package. Balaio has no geocoder and
 no real couriers, so the position must come from somewhere honest.
 

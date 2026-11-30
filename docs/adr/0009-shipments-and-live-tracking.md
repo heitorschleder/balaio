@@ -1,4 +1,4 @@
-# 0008 - Shipments, courier claims and live tracking
+# 0009 - Shipments, courier claims and live tracking
 
 - Status: proposed
 - Date: 2026-11-29
@@ -12,7 +12,7 @@ two couriers may reach for the same package at the same moment.
 
 ## Decision
 
-**One shipment per seller package,** created by `services/shipping` from `order.confirmed` (ADR 0007).
+**One shipment per seller package,** created by `services/shipping` from `order.confirmed` (ADR 0008).
 Each shipment has a public tracking code: `BL` plus 10 characters from an alphabet without 0/O/1/I,
 about 10^15 values, so codes cannot be enumerated.
 

@@ -14,7 +14,7 @@ import { Notice } from '../ui/Notice';
 
 /**
  * Packages waiting for a courier, oldest first. Only the seller and the destination district show here;
- * the street and the tracking code come with the claim (ADR 0008).
+ * the street and the tracking code come with the claim (ADR 0009).
  */
 export function AvailableScreen() {
   const client = useClient();

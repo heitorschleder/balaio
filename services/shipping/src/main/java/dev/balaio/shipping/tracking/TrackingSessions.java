@@ -25,7 +25,7 @@ import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorato
  *
  * <p>The registry lives in this JVM: with more than one shipping instance, a change made on one
  * instance would not reach sockets held by another. Running several instances needs a broadcast
- * channel between them (Redis pub/sub, or a Kafka topic read by every instance); see ADR 0008.
+ * channel between them (Redis pub/sub, or a Kafka topic read by every instance); see ADR 0009.
  *
  * <p>Messages: {@code {"type":"snapshot"|"status","shipment":<TrackingView>}} and
  * {@code {"type":"position","position":{lat,lng,accuracyM,recordedAt}}}.

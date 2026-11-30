@@ -14,7 +14,7 @@ public class AttemptRepository {
 
     private static final String COLUMNS = """
             id, order_id, client_key, method, amount_minor, pix_expires_in, vintem_payment_id, status, decline_reason,
-            pix_copy_paste, pix_expires_at, checks, next_check_at, last_error, created_at""";
+            pix_copy_paste, pix_expires_at, checks, next_check_at, last_error, created_at, updated_at""";
 
     /** How long the reconciler leaves an attempt alone after a request started working on it. */
     public static final Duration REQUEST_GRACE = Duration.ofSeconds(30);
@@ -92,13 +92,26 @@ public class AttemptRepository {
                 .update();
     }
 
-    /** Due on the reconciler's next pass. */
     /** A FAILED attempt whose request never reached vintem is retried by the buyer with the same key. */
     public void reopen(UUID id) {
         jdbc.sql("""
                         UPDATE payment_attempt SET status = 'SUBMITTED', decline_reason = NULL, last_error = NULL,
                             next_check_at = now() + :grace * interval '1 second', updated_at = now()
                         WHERE id = :id AND status = 'FAILED' AND vintem_payment_id IS NULL
+                        """)
+                .param("id", id).param("grace", REQUEST_GRACE.toSeconds()).update();
+    }
+
+    /**
+     * The buyer is sending this attempt to vintem again: marks it as changed, so a reconciler that read it
+     * earlier will not give it up ({@link OrderSaga#fail(UUID, String, Instant)}), and keeps the
+     * reconciler away for the request's grace period.
+     */
+    public void touch(UUID id) {
+        jdbc.sql("""
+                        UPDATE payment_attempt SET updated_at = clock_timestamp(),
+                            next_check_at = now() + :grace * interval '1 second'
+                        WHERE id = :id AND status = 'SUBMITTED'
                         """)
                 .param("id", id).param("grace", REQUEST_GRACE.toSeconds()).update();
     }

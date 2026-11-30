@@ -54,17 +54,26 @@ public class Reconciler {
     /** One pass; returns how many orders and attempts it looked at. */
     public int runOnce() {
         int handled = 0;
+        // One order or attempt that fails (a deadlock, a bug, bad data) is logged and skipped; it must not
+        // stop the pass for the others.
         for (UUID orderId : orders.expired(BATCH)) {
-            saga.cancel(orderId, CancelReason.EXPIRED);
-            handled++;
+            try {
+                saga.cancel(orderId, CancelReason.EXPIRED);
+                handled++; // a failure is not counted, so a stuck order cannot keep the job looping
+            } catch (RuntimeException e) {
+                log.error("expired order {} could not be cancelled, next pass retries it", orderId, e);
+            }
         }
         for (PaymentAttempt attempt : attempts.claimDue(BATCH, LEASE)) {
+            long backoff = Math.min(1L << Math.min(attempt.checks(), 16), MAX_BACKOFF_SECONDS);
             try {
                 reconcile(attempt);
             } catch (PaymentService.Unavailable | VintemApiException e) {
-                long backoff = Math.min(1L << Math.min(attempt.checks(), 16), MAX_BACKOFF_SECONDS);
                 log.warn("attempt {} could not be reconciled, next try in {} s: {}", attempt.id(), backoff, e.getMessage());
                 attempts.recordError(attempt.id(), e.getMessage(), Duration.ofSeconds(backoff));
+            } catch (RuntimeException e) {
+                log.error("attempt {} failed to reconcile, next try in {} s", attempt.id(), backoff, e);
+                attempts.recordError(attempt.id(), e.toString(), Duration.ofSeconds(backoff));
             }
             handled++;
         }
@@ -80,8 +89,10 @@ public class Reconciler {
             attempts.update(attempt.id(), null, attempt.status(), attempt.declineReason(), null, null, null);
             return;
         }
-        if (attempt.method() == PaymentMethod.PIX) {
-            // No card data involved: the charge can be created again with the same key and body.
+        boolean orderCancelled = orders.find(attempt.orderId()).orElseThrow().status() == OrderStatus.CANCELLED;
+        if (attempt.method() == PaymentMethod.PIX && !orderCancelled) {
+            // No card data involved: the charge can be created again with the same key and body. Never for a
+            // cancelled order, though: that would put a live charge on it. Its charge is only looked up below.
             Payment charge = payments.call(client -> client.payments()
                     .createPix(PaymentService.pixBody(attempt), RequestOptions.idempotencyKey(attempt.vintemKey()))
                     .value());
@@ -95,10 +106,9 @@ public class Reconciler {
         }
         // Never give up on a request that may still be on its way to vintem.
         Instant now = clock.instant();
-        boolean orderCancelled = orders.find(attempt.orderId()).orElseThrow().status() == OrderStatus.CANCELLED;
         boolean pastGrace = attempt.createdAt().isBefore(now.minus(AttemptRepository.REQUEST_GRACE));
         if ((orderCancelled && pastGrace) || attempt.createdAt().isBefore(now.minus(ABANDON_AFTER))) {
-            saga.fail(attempt.id(), NO_RESPONSE);
+            saga.fail(attempt.id(), NO_RESPONSE, attempt.updatedAt()); // a resend since the claim wins
         }
     }
 

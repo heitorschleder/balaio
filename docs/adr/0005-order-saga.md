@@ -50,13 +50,31 @@ the attempt fails and the order can be paid again, also with the same key once V
 Vintém still report a payment for a failed attempt later, the authorization is voided or the payment
 refunded.
 
+Rules added after review (M2F):
+
+- **A Pix charge is never created for a cancelled order.** Its attempt is resolved like a card: the
+  charge is looked up by description, and the attempt fails past the grace period if there is none.
+  A charge that is found is polled and refunded if paid. An order view shows a Pix code only while
+  the order can still be paid.
+- **A resend wins over giving up.** Resending a key touches its attempt (`updated_at`, next check
+  pushed by the 30 s grace). The reconciler fails an attempt as never sent only if it is unchanged
+  since the reconciler claimed it, so it cannot fail an attempt whose resend is on its way to Vintém.
+- **Follow-through.** After a capture, void or refund, the request applies the result and performs the
+  step that follows, at most two Vintém calls in total. A capture that lands after the order expired
+  is refunded in the same request, not on the next reconciler pass.
+- **One bad order does not stop a pass.** Each expiry and each attempt runs in its own try/catch. A
+  failing attempt backs off like an unreachable Vintém. A failing expiry is retried on the next pass
+  and is not counted, so the job does not spin on it. Stock release locks its rows in product order,
+  the same order checkout uses (uuid byte order, as Postgres sorts them), so a release and a checkout
+  cannot deadlock.
+
 **Vintém webhooks** (`payment.*`, verified with the SDK) apply the same transitions as soon as Vintém
 sends them, deduplicated by event id. They are a shortcut. Polling reaches the same state without
 them, so the stack works when Vintém cannot reach Balaio.
 
 **Stock lives in the orders database for now.** The inventory item (M3) moves stock and reservations
 into their own service, and the reserve step becomes a remote call with its own idempotency.
-*Update (M3): stock stays in orders; see [ADR 0006](0006-inventory-stays-in-orders.md).*
+*Update (M3): stock stays in orders; see [ADR 0007](0007-inventory-stays-in-orders.md).*
 
 **One merchant.** Balaio collects every order as a single Vintém merchant. Paying each seller their
 share (split payments) is out of scope.

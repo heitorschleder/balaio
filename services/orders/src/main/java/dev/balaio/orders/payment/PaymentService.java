@@ -117,6 +117,10 @@ public class PaymentService {
             if (attempt.status() == AttemptStatus.SUBMITTED && order.status() == OrderStatus.CANCELLED) {
                 throw cancelled(order);
             }
+            if (attempt.status() == AttemptStatus.SUBMITTED) {
+                // Sent again now: the reconciler must not give it up while this request is in flight.
+                attempts.touch(attempt.id());
+            }
             if (attempt.status() == AttemptStatus.FAILED && Reconciler.NO_RESPONSE.equals(attempt.declineReason())
                     && attempt.vintemPaymentId() == null) {
                 // The request never reached vintem (it was down). The buyer retrying the same key gets
@@ -203,29 +207,36 @@ public class PaymentService {
         runNextAction(attemptId, saga.apply(attemptId, payment), payment);
     }
 
+    /** At most this many calls to vintem per follow-through: a capture, then a refund if the order died meanwhile. */
+    static final int MAX_FOLLOW_UP_CALLS = 2;
+
     /**
-     * Performs the saga's next step. A failure leaves the attempt scheduled for the reconciler, which
-     * repeats the step with the same key.
+     * Performs the saga's next step, and the one after it when the result calls for another (a capture
+     * that lands after the order expired is refunded right away). A failure leaves the attempt scheduled
+     * for the reconciler, which repeats the step with the same key.
      */
     void runNextAction(UUID attemptId, NextAction next, Payment payment) {
         PaymentAttempt attempt = attempts.find(attemptId).orElseThrow();
-        try {
-            Payment result = switch (next) {
-                case NONE -> null;
-                case CAPTURE -> call(client -> client.payments().capture(payment.id(), null,
-                        RequestOptions.idempotencyKey(attempt.vintemKey("capture"))).value());
-                case VOID -> call(client -> client.payments().voidPayment(payment.id(),
-                        RequestOptions.idempotencyKey(attempt.vintemKey("void"))).value());
-                case REFUND -> call(client -> client.payments().refund(payment.id(),
-                        new RefundPayment(payment.capturedMinor() - payment.refundedMinor()),
-                        RequestOptions.idempotencyKey(attempt.vintemKey("refund"))).value());
-            };
-            if (result != null) {
-                saga.apply(attemptId, result);
+        for (int calls = 0; next != NextAction.NONE && calls < MAX_FOLLOW_UP_CALLS; calls++) {
+            Payment current = payment;
+            NextAction step = next;
+            try {
+                payment = switch (step) {
+                    case NONE -> throw new IllegalStateException("unreachable");
+                    case CAPTURE -> call(client -> client.payments().capture(current.id(), null,
+                            RequestOptions.idempotencyKey(attempt.vintemKey("capture"))).value());
+                    case VOID -> call(client -> client.payments().voidPayment(current.id(),
+                            RequestOptions.idempotencyKey(attempt.vintemKey("void"))).value());
+                    case REFUND -> call(client -> client.payments().refund(current.id(),
+                            new RefundPayment(current.capturedMinor() - current.refundedMinor()),
+                            RequestOptions.idempotencyKey(attempt.vintemKey("refund"))).value());
+                };
+            } catch (Unavailable | VintemApiException e) {
+                log.warn("{} of attempt {} did not complete, the reconciler will retry: {}", step, attemptId, e.getMessage());
+                attempts.recordError(attemptId, step + ": " + e.getMessage(), AttemptRepository.REQUEST_GRACE);
+                return;
             }
-        } catch (Unavailable | VintemApiException e) {
-            log.warn("{} of attempt {} did not complete, the reconciler will retry: {}", next, attemptId, e.getMessage());
-            attempts.recordError(attemptId, next + ": " + e.getMessage(), AttemptRepository.REQUEST_GRACE);
+            next = saga.apply(attemptId, payment);
         }
     }
 

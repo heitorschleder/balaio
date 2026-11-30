@@ -2,7 +2,7 @@
 
 The courier app for Balaio's shipping service: sign in with a courier key, claim a package waiting
 for a courier, confirm pickup, send sandbox GPS points on the way, and mark it delivered or report a
-failed delivery. React Native with Expo SDK 58, TypeScript strict. Design notes: [ADR 0009](../../docs/adr/0009-courier-app.md).
+failed delivery. React Native with Expo SDK 58, TypeScript strict. Design notes: [ADR 0010](../../docs/adr/0010-courier-app.md).
 
 ## Run it
 

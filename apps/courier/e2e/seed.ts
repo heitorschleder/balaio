@@ -5,7 +5,7 @@ import path from 'node:path';
 /**
  * Test data for the e2e run, made through the stack's own entry points: a courier through the operator
  * API, and a shipment by publishing the `order.confirmed` event the orders service would publish
- * (ADR 0007), so the test does not need a paid order in Vintém.
+ * (ADR 0008), so the test does not need a paid order in Vintém.
  */
 
 export const SHIPPING_URL = process.env.SHIPPING_URL ?? 'http://localhost:8422';

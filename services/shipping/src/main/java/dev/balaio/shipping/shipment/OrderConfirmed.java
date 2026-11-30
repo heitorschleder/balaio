@@ -6,7 +6,7 @@ import java.util.UUID;
 
 /**
  * The {@code order.confirmed} event published by the orders service on {@code balaio.orders.v1}
- * (ADR 0007). Shipping reads only what it needs and ignores fields it does not know.
+ * (ADR 0008). Shipping reads only what it needs and ignores fields it does not know.
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record OrderConfirmed(UUID orderId, Address shippingAddress, List<Package> packages) {

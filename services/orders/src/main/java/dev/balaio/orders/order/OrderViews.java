@@ -35,7 +35,9 @@ public class OrderViews {
                             FROM payment_attempt WHERE id = :id
                             """)
                     .param("id", order.currentAttemptId()).query(AttemptRow.class).single();
-            OrderView.Pix pix = attempt.status().equals("PIX_PENDING")
+            // A Pix code is shown only while the order can be paid with it.
+            boolean payable = order.status() == OrderStatus.AWAITING_PAYMENT || order.status() == OrderStatus.PAYMENT_PENDING;
+            OrderView.Pix pix = payable && attempt.status().equals("PIX_PENDING")
                     ? new OrderView.Pix(attempt.pixCopyPaste(), attempt.pixExpiresAt())
                     : null;
             payment = new OrderView.Payment(attempt.id(), attempt.method(), attempt.status(), attempt.declineReason(), pix);

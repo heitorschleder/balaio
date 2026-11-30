@@ -13,7 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * The courier's side of a shipment (ADR 0008). Each step is one conditional UPDATE, so two couriers
+ * The courier's side of a shipment (ADR 0009). Each step is one conditional UPDATE, so two couriers
  * racing for the same shipment cannot both win, and repeating a step already done returns the current
  * state without writing anything. A shipment assigned to someone else is reported as not found.
  */

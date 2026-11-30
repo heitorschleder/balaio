@@ -241,6 +241,10 @@ curl -s -X POST -H "$K" localhost:8422/courier/shipments/$ID/deliver   # DELIVER
 Run `docker compose stop kafka` and pay another order: it is `CONFIRMED`, and its event waits in the
 orders outbox. After `docker compose start kafka`, its shipments appear within seconds.
 
+The broker keeps its topics and consumer offsets in the `kafka-data` volume, so `docker compose down`
+and `up` do not lose an event that shipping has not read yet. `scripts/check-kafka-durability.sh`
+checks this: it writes a record, recreates the broker container and expects the record to be there.
+
 ### Stock
 
 Receive or write off units with an adjustment. Adjustments add to what checkouts left, so they never

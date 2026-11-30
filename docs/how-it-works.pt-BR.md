@@ -199,6 +199,10 @@ mesmo motivo do SDK) trava as linhas pendentes com `FOR UPDATE SKIP LOCKED`, man
 - **Kafka fora do ar:** o pagamento e a confirmação funcionam. O evento espera no outbox, com
   `attempts` e `last_error`, e sai quando o broker volta. No compose, as entregas apareceram uns 7 s
   depois de religar o Kafka.
+- **Depois do ack, quem guarda o evento é o volume do broker.** O compose aponta `KAFKA_LOG_DIRS`
+  para o volume `kafka-data`. Sem isso, a imagem grava em `/tmp/kafka-logs`, dentro do container, e
+  um `down`/`up` com o `shipping` parado perdia o evento do pedido pago: o outbox já tinha marcado
+  como publicado e não mandava de novo. `scripts/check-kafka-durability.sh` confere isso.
 - **Pelo menos uma vez:** se o processo cair depois do ack do Kafka e antes do commit, o evento sai de
   novo com o mesmo `message-id`. O `shipping` grava esse id no inbox (`inbox_message`) na mesma
   transação que cria as entregas. Na reentrega, o insert não acontece e nada se repete. A chave única

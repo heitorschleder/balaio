@@ -43,6 +43,11 @@ and the Assist copilot, which reads order history.
 - With Kafka down, payment and confirmation still work. The event waits in `outbox_message` (with
   `attempts` and `last_error`) and goes out when the broker is back. Checked on compose: an order paid
   with Kafka stopped got its shipments about 7 s after Kafka restarted.
+- The outbox protects an event until the broker acknowledges it. After that, the broker's volume
+  protects it: compose sets `KAFKA_LOG_DIRS` to the mounted `kafka-data` volume, so recreating the
+  container keeps unread events and consumer offsets. Without it the image writes to `/tmp/kafka-logs`
+  inside the container, and a `down`/`up` with shipping stopped lost a paid order's event for good.
+  `scripts/check-kafka-durability.sh` checks this.
 - Orders placed before M3 have no address. If one is confirmed late, its event is skipped as malformed
   and needs manual handling. No such orders exist outside a local sandbox.
 - Two copies of the starter now exist (upstream and vendored). The cost is a copy step per upstream

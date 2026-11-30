@@ -149,7 +149,7 @@ sequenceDiagram
 
   K->>SH: order.confirmed
   SH->>SH: inbox drops redeliveries,<br/>one shipment per seller, code BL…
-  C->>SH: GET /courier/shipments/available (seller and district only)
+  C->>SH: GET /courier/shipments/available (no street, no tracking code)
   C->>SH: POST /courier/shipments/{id}/claim
   SH-->>C: ASSIGNED, code and address (a second courier gets 409)
   B->>SH: WS /ws/tracking/{code}
@@ -158,7 +158,7 @@ sequenceDiagram
   SH-->>B: status PICKED_UP
   loop every 5 s, queued on the phone while offline
     C->>SH: POST positions (resends deduplicated)
-    SH-->>B: position (lat, lng; the street is never sent)
+    SH-->>B: position as lat and lng (the street is never sent)
   end
   C->>SH: deliver
   SH-->>B: status DELIVERED, socket closes 1000

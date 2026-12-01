@@ -126,6 +126,11 @@ a sidebar and a summary row of the seller's products by status, read from
 `GET /seller/products/summary`. Product images come from the catalog through the web app's `/media/`
 route. The sample products' images are drawings generated in the repo and labelled "Sample image".
 
+**Support chat.** With `PROSA_WIDGET_URL` set, the shop pages load the chat widget of
+[Prosa](https://github.com/heitorschleder/prosa), the support assistant: a "Help" button that opens a
+chat where the assistant tracks the buyer's order and can hand over to a person. Unset (the default),
+the storefront has no widget. The seller dashboard never has it (ADR 0014).
+
 | A seller's store page | Product | Seller dashboard |
 |---|---|---|
 | ![A seller's store page with category icons and product cards](docs/screenshots/u3/after/03-seller-1440.png) | ![Product page with gallery and seller badge](docs/screenshots/u3/after/04-product-1440.png) | ![Seller products with summary row and sidebar](docs/screenshots/u3/after/13-seller-products-1440.png) |
@@ -218,7 +223,9 @@ Open the storefront at <http://localhost:8423> (`WEB_PORT`) and the seller dashb
 on `127.0.0.1` only. The catalog listens on `localhost:8420` (`CATALOG_PORT`), the orders service on
 `localhost:8421` (`ORDERS_PORT`) and the shipping service on `localhost:8422` (`SHIPPING_PORT`).
 The storefront's tracking cards open shipping's socket from the browser at `SHIPPING_PUBLIC_URL`
-(default `http://localhost:` plus `SHIPPING_PORT`). Orders reaches Vintém at `http://host.docker.internal:8411` with Vintém's sample
+(default `http://localhost:` plus `SHIPPING_PORT`). To add Prosa's support chat to the shop pages, start
+Prosa from its repository and set `PROSA_WIDGET_URL=http://127.0.0.1:8611/widget/widget.js` before
+`docker compose up`; [vitrine](https://github.com/heitorschleder/vitrine) does this when it runs both. Orders reaches Vintém at `http://host.docker.internal:8411` with Vintém's sample
 merchant key; `VINTEM_BASE_URL` and `VINTEM_API_KEY` change them. The sandbox loads a sample
 catalog: three sample sellers and 41 sample products, all labeled "(sample)", and one sample courier.
 OpenSearch and Kafka are not published to the host.
@@ -496,7 +503,10 @@ Vintém sandbox running they also pay: a declined card and then a good one on th
 order confirmed), Pix paid by the sandbox bank, a paid order followed on its page from ready for
 pickup to delivered with no reload while the test plays the courier through the shipping API, and the
 same page with every tracking socket blocked, falling back to polling. Without Vintém those four are
-skipped with a reason.
+skipped with a reason. The support chat test (`e2e/prosa-widget.spec.ts`) runs one way or the other: with
+`PROSA_WIDGET_URL` unset it checks the storefront has no widget; with the same value set for the test
+and the web container, it serves a stand-in script and checks the widget loads once across shop pages,
+is gone in the seller dashboard, and that the shop works when the script does not load.
 
 ## Decisions
 

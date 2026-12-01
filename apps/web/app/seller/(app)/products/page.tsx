@@ -112,7 +112,7 @@ export default async function SellerProductsPage({ searchParams }: Props) {
               {items.map((product) => (
                 <tr key={product.id}>
                   <td className={`tr-mono nowrap ${styles.wide}`}>{product.sku}</td>
-                  <td className="tr-truncate">
+                  <td className={`tr-truncate ${styles.title}`}>
                     <Link href={`/seller/products/${product.id}`} title={product.title}>
                       {product.title}
                     </Link>

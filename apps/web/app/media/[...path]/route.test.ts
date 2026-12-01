@@ -25,6 +25,14 @@ describe("GET /media/[...path]", () => {
     expect(await response.text()).toBe("<svg/>");
   });
 
+  it("releases the catalog's response body when it is an error", async () => {
+    const upstream = new Response("not here", { status: 404 });
+    const cancel = vi.spyOn(upstream.body!, "cancel");
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(upstream);
+    expect((await call(["sample", "gone.svg"])).status).toBe(404);
+    expect(cancel).toHaveBeenCalled();
+  });
+
   it("passes a missing image on as 404 and an outage as 502", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response("", { status: 404 }));
     expect((await call(["sample", "gone.svg"])).status).toBe(404);

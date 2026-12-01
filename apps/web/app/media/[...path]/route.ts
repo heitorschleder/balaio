@@ -12,7 +12,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ pat
   } catch {
     return new Response("Catalog unavailable", { status: 502 });
   }
-  if (!upstream.ok) return new Response("Not found", { status: upstream.status === 404 ? 404 : 502 });
+  if (!upstream.ok) {
+    await upstream.body?.cancel();
+    return new Response("Not found", { status: upstream.status === 404 ? 404 : 502 });
+  }
 
   return new Response(upstream.body, {
     headers: {

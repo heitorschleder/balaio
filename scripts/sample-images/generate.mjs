@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Draws the sample catalog's product images and the seed migration that links them (ADR 0013).
+// Draws the sample catalog's product images and the seed migration that links them (ADR 0012).
 // Every image is a flat drawing titled "Sample image: …" (the storefront labels it too); none is a photo
 // of a real product.
 //   node scripts/sample-images/generate.mjs
@@ -190,13 +190,14 @@ function closeUp(kind, colour, background, title, sku) {
   );
 }
 
-const rows = [...seedSql.matchAll(/\('([0-9a-f-]{36})', '[0-9a-f-]{36}', '([A-Z0-9-]+)', '([^']+)',\s*'(?:[^']|'')*', '([a-z]+)'/g)];
+const rows = [...seedSql.matchAll(/\('([0-9a-f-]{36})', '[0-9a-f-]{36}', '([A-Z0-9-]+)', '((?:[^']|'')+)',\s*'(?:[^']|'')*', '([a-z]+)'/g)];
 if (rows.length === 0) throw new Error("no products found in the seed");
 
 rmSync(outDir, { recursive: true, force: true });
 mkdirSync(outDir, { recursive: true });
 const values = [];
-for (const [, id, sku, title, category] of rows) {
+for (const [, id, sku, sqlEscapedTitle, category] of rows) {
+  const title = sqlEscapedTitle.replace(/''/g, "'");
   const spec = PRODUCTS[sku];
   if (!spec) throw new Error(`no drawing for ${sku}; add it to PRODUCTS`);
   const [kind, colour] = spec;
@@ -216,7 +217,7 @@ writeFileSync(
 -- Links the sample catalog's products to their drawn sample images (static/media/sample/).
 INSERT INTO product_image (product_id, position, url, alt) VALUES
 ${values.join(",\n")}
-ON CONFLICT (product_id, position) DO NOTHING;
+ON CONFLICT (product_id, position) DO UPDATE SET url = EXCLUDED.url, alt = EXCLUDED.alt;
 `,
 );
 console.log(`${rows.length} products, ${readdirSync(outDir).length} images written to ${outDir}`);

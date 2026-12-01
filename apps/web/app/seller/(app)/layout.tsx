@@ -24,15 +24,13 @@ export default async function SellerLayout({ children }: { children: ReactNode }
           <SandboxTag description={SANDBOX_DESCRIPTION} />
         </div>
         <nav aria-label="Seller dashboard" className={styles.nav}>
-          <NavLinks />
+          <NavLinks storeHref={result.ok ? `/sellers/${result.seller.slug}` : null} />
         </nav>
         <div className={styles.account}>
           {result.ok && (
             <div className={styles.who}>
               <Avatar name={result.seller.name} size="sm" decorative />
-              <Link href={`/sellers/${result.seller.slug}`} className={styles.storeLink} title="Your public store page">
-                {result.seller.name}
-              </Link>
+              <span className={styles.storeLink}>{result.seller.name}</span>
             </div>
           )}
           <form action={signOut}>

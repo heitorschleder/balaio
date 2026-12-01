@@ -92,14 +92,14 @@ public class ProductRepository {
                 .list();
     }
 
-    SellerProductController.Summary countsByStatus(UUID sellerId) {
+    SellerProductSummary countsByStatus(UUID sellerId) {
         return jdbc.sql("""
                 SELECT count(*) FILTER (WHERE status = 'ACTIVE')   AS active,
                        count(*) FILTER (WHERE status = 'DRAFT')    AS draft,
                        count(*) FILTER (WHERE status = 'ARCHIVED') AS archived
                   FROM product WHERE seller_id = :sellerId""")
                 .param("sellerId", sellerId)
-                .query((rs, row) -> new SellerProductController.Summary(
+                .query((rs, row) -> new SellerProductSummary(
                         rs.getLong("active"), rs.getLong("draft"), rs.getLong("archived")))
                 .single();
     }

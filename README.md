@@ -124,9 +124,9 @@ a sidebar and a summary row of the seller's products by status, read from
 `GET /seller/products/summary`. Product images come from the catalog through the web app's `/media/`
 route. The sample products' images are drawings generated in the repo and labelled "Sample image".
 
-| Storefront | Product | Seller dashboard |
+| A seller's store page | Product | Seller dashboard |
 |---|---|---|
-| ![Storefront search with category icons and product cards](docs/screenshots/u3/after/03-seller-1440.png) | ![Product page with gallery and seller badge](docs/screenshots/u3/after/04-product-1440.png) | ![Seller products with summary row and sidebar](docs/screenshots/u3/after/13-seller-products-1440.png) |
+| ![A seller's store page with category icons and product cards](docs/screenshots/u3/after/03-seller-1440.png) | ![Product page with gallery and seller badge](docs/screenshots/u3/after/04-product-1440.png) | ![Seller products with summary row and sidebar](docs/screenshots/u3/after/13-seller-products-1440.png) |
 
 ### Orders and payment
 

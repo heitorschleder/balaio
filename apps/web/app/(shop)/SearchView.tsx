@@ -50,7 +50,7 @@ export async function SearchView({
 
   return (
     <>
-    <CategoryNav categories={categories} active={query.category} url={(slug) => url({ category: slug })} />
+    <CategoryNav categories={categories.filter((category) => result.facets.categories.some((facet) => facet.slug === category.slug))} active={query.category} url={(slug) => url({ category: slug })} />
     <div className={styles.layout}>
       <aside className={styles.filters} aria-label="Filters">
         <Facet title="Category" values={result.facets.categories} active={query.category} url={(slug) => url({ category: slug })} />
@@ -173,7 +173,10 @@ export async function SearchView({
   );
 }
 
-/** Every category of the catalog with its icon, above the results; "All" clears the filter. */
+/**
+ * The categories that have products for the rest of the query (a seller's page lists only what that
+ * seller sells), in catalog order, with their icons; "All" clears the filter.
+ */
 function CategoryNav({ categories, active, url }: { categories: Category[]; active?: string; url: (slug: string | undefined) => string }) {
   return (
     <nav aria-label="Categories" className={styles.categories}>

@@ -19,7 +19,8 @@ test("a seller creates a draft, puts it on sale and signs out", async ({ page, r
   const seller = await createSeller(request);
   await signInAsSeller(page, seller);
   await expect(page.getByText("You have no products yet")).toBeVisible();
-  await expect(page.getByRole("link", { name: seller.name })).toBeVisible();
+  await expect(page.getByText(seller.name)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Store page" })).toHaveAttribute("href", `/sellers/${seller.slug}`);
   await expect(page.getByRole("link", { name: "Products", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(page.locator(".tr-stat").filter({ hasText: "Drafts" })).toContainText("0");
 

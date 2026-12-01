@@ -19,6 +19,7 @@ public class ProductService {
     private final SearchOutbox outbox;
 
     private final ProductImageRepository images;
+
     public ProductService(ProductRepository products, CategoryRepository categories, SearchOutbox outbox,
                           ProductImageRepository images) {
         this.products = products;
@@ -66,7 +67,7 @@ public class ProductService {
         return products.listOwn(seller.id(), status, size, (page - 1) * size);
     }
 
-    public SellerProductController.Summary summaryOwn(Seller seller) {
+    public SellerProductSummary summaryOwn(Seller seller) {
         return products.countsByStatus(seller.id());
     }
 

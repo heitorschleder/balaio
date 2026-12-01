@@ -83,4 +83,4 @@ INSERT INTO product_image (product_id, position, url, alt) VALUES
     ('00000000-0000-4000-b200-000000000040', 1, '/media/sample/ft-pap-001-2.svg', 'Sample image: Caderno pautado capa de tecido A5, close-up'),
     ('00000000-0000-4000-b200-000000000041', 0, '/media/sample/ft-pap-002-1.svg', 'Sample image: Estojo de lona com zíper'),
     ('00000000-0000-4000-b200-000000000041', 1, '/media/sample/ft-pap-002-2.svg', 'Sample image: Estojo de lona com zíper, close-up')
-ON CONFLICT (product_id, position) DO NOTHING;
+ON CONFLICT (product_id, position) DO UPDATE SET url = EXCLUDED.url, alt = EXCLUDED.alt;

@@ -66,6 +66,11 @@
   .wide {
     display: none;
   }
+
+  /* Leave room for price and status: long titles truncate instead of pushing them off-screen. */
+  .title {
+    max-width: 150px;
+  }
 }
 
 .summary {

@@ -366,6 +366,18 @@ antigo para o mais novo, no máximo 100 por requisição:
 - Por que não apagar o lote antes de enviar? Porque um envio que falha perderia os pontos.
 - Como trocar o GPS simulado pelo real? Troca-se a fonte do ponto por `expo-location`; a fila continua igual.
 
+**Ícones e linha do tempo (ADR 0013).** O app usa os mesmos ícones Lucide da web (`lucide-react-native`,
+mesma versão do `lucide-react` do Trama), sempre por `src/ui/Icon.tsx`: três tamanhos e traço 1.75. Ícone
+ao lado de texto fica escondido do leitor de tela; ícone sozinho tem nome próprio. O nome dos botões não
+muda com o ícone, por isso os testes de ponta a ponta continuam achando "Confirm pickup".
+A tela da entrega mostra pegou → coletou → entregou (ou a falha com o motivo). Os passos vêm de uma função
+pura (`ui/timeline.ts`), testada para cada status. A API do entregador só devolve `updatedAt`, então só o
+passo mais recente tem horário. O ícone do app, as camadas do ícone adaptativo do Android, o favicon e a
+splash saem da marca do Balaio por um script (`scripts/app-icons.mjs`) que usa o Chromium do Playwright.
+
+- Por que não mostrar o horário de cada passo? A API do entregador não tem esse dado; trazer a linha do
+  tempo de eventos para ela seria mudança de API sem necessidade do entregador.
+
 ## Loja e painel do vendedor (`apps/web`)
 
 Um app Next.js só, com duas áreas: a loja em `/` e o painel do vendedor em `/seller`. O navegador

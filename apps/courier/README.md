@@ -63,6 +63,15 @@ courier (the web demo and the web e2e payment tests each leave one), the demo st
 many. `DEMO_CLEAR_AVAILABLE=1 npm run demo` has a "Demo dispatcher (sample)" courier deliver them
 first. That writes delivery events on those sandbox orders, which is why it is opt-in.
 
+## App icon and splash
+
+`assets/icon.png`, the Android adaptive layers, `favicon.png` and `splash-icon.png` are drawn from the
+Balaio mark by a script (ADR 0013). After changing the mark (`src/ui/BalaioMark.tsx`), run:
+
+```bash
+node scripts/app-icons.mjs     # uses the Chromium installed for the e2e tests (npx playwright install chromium)
+```
+
 ## Layout
 
 ```
@@ -71,5 +80,7 @@ src/screens/    screens and their tests
 src/api/        typed client for /courier/shipments/**; problem responses become ApiError
 src/gps/        sandbox route, the offline position queue and the hook that drives them
 src/session/    courier key storage, session context, error messages
-src/ui/         buttons, notices, status labels; tokens in src/theme.ts match apps/web
+src/ui/         Icon (Lucide), buttons, status chips, the step timeline, empty states, the Balaio mark;
+                tokens in src/theme.ts match apps/web
+scripts/        app-icons.mjs: app icon, adaptive icon, favicon and splash from the mark
 ```

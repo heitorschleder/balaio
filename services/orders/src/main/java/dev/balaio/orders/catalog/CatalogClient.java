@@ -6,6 +6,7 @@ import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -13,8 +14,8 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
 /**
- * Reads products from the catalog's public API. Only active products are found there, so an
- * archived or unpublished product reads as absent.
+ * Reads products from the catalog's public API (only active products are found there, so an
+ * archived or unpublished product reads as absent), and asks the catalog who a seller API key belongs to.
  */
 @Component
 public class CatalogClient {
@@ -42,6 +43,34 @@ public class CatalogClient {
                             throw OrdersException.catalogUnavailable();
                         }
                         return Optional.ofNullable(response.bodyTo(CatalogProduct.class));
+                    });
+        } catch (RestClientException e) {
+            throw OrdersException.catalogUnavailable();
+        }
+    }
+
+    /**
+     * The seller {@code apiKey} belongs to, from the catalog's {@code GET /seller/me}; empty when the
+     * catalog rejects the key.
+     *
+     * @throws OrdersException catalog-unavailable when the catalog cannot be reached or fails
+     */
+    public Optional<CatalogSeller> sellerForKey(String apiKey) {
+        try {
+            return http.get().uri("/seller/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey)
+                    .exchange((request, response) -> {
+                        int status = response.getStatusCode().value();
+                        if (status == HttpStatus.UNAUTHORIZED.value() || status == HttpStatus.FORBIDDEN.value()) {
+                            return Optional.<CatalogSeller>empty();
+                        }
+                        if (!response.getStatusCode().is2xxSuccessful()) {
+                            throw OrdersException.catalogUnavailable();
+                        }
+                        CatalogSeller seller = response.bodyTo(CatalogSeller.class);
+                        if (seller == null || seller.id() == null) {
+                            throw OrdersException.catalogUnavailable();
+                        }
+                        return Optional.of(seller);
                     });
         } catch (RestClientException e) {
             throw OrdersException.catalogUnavailable();

@@ -11,15 +11,20 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 
-/** The catalog's {@code GET /products/{id}}, served from memory. */
+/** The catalog's {@code GET /products/{id}} and {@code GET /seller/me}, served from memory. */
 public final class FakeCatalog {
 
     public record Product(UUID id, String sku, String title, long priceMinor, UUID sellerId, String sellerName) {}
 
+    public record Seller(UUID id, String slug, String name) {}
+
     private final Map<UUID, Product> products = new ConcurrentHashMap<>();
     private final ObjectMapper json = new ObjectMapper();
     private final HttpServer server;
+    private final Map<String, Seller> sellersByKey = new ConcurrentHashMap<>();
+    private final java.util.concurrent.atomic.AtomicInteger sellerLookups = new java.util.concurrent.atomic.AtomicInteger();
     private volatile boolean down;
+    private volatile int sellerMeStatus;
 
     public FakeCatalog() {
         try {
@@ -28,6 +33,7 @@ public final class FakeCatalog {
             throw new IllegalStateException(e);
         }
         server.createContext("/products/", this::handle);
+        server.createContext("/seller/me", this::handleSellerMe);
         server.setExecutor(Executors.newCachedThreadPool());
         server.start();
     }
@@ -53,6 +59,50 @@ public final class FakeCatalog {
 
     public void down(boolean down) {
         this.down = down;
+    }
+
+    /** A seller whose API key is {@code apiKey}, as {@code GET /seller/me} sees it. */
+    public Seller addSeller(String apiKey, String name) {
+        var seller = new Seller(UUID.randomUUID(), "seller-" + UUID.randomUUID().toString().substring(0, 8), name);
+        sellersByKey.put(apiKey, seller);
+        return seller;
+    }
+
+    /** How many times {@code GET /seller/me} was called. */
+    public int sellerLookups() {
+        return sellerLookups.get();
+    }
+
+    /** Makes {@code GET /seller/me} answer {@code status} (0 restores normal answers). */
+    public void sellerMeFails(int status) {
+        this.sellerMeStatus = status;
+    }
+
+    public void reset() {
+        down = false;
+        sellerMeStatus = 0;
+    }
+
+    private void handleSellerMe(HttpExchange exchange) throws IOException {
+        try (exchange) {
+            sellerLookups.incrementAndGet();
+            if (down) {
+                send(exchange, 503, "{\"title\":\"Service Unavailable\",\"status\":503}");
+                return;
+            }
+            if (sellerMeStatus != 0) {
+                send(exchange, sellerMeStatus, "{\"status\":" + sellerMeStatus + "}");
+                return;
+            }
+            String header = exchange.getRequestHeaders().getFirst("Authorization");
+            Seller seller = header != null && header.startsWith("Bearer ") ? sellersByKey.get(header.substring(7)) : null;
+            if (seller == null) {
+                send(exchange, 401, "{\"type\":\"https://balaio.dev/problems/unauthenticated\",\"status\":401}");
+                return;
+            }
+            send(exchange, 200, json.writeValueAsString(Map.of("id", seller.id(), "slug", seller.slug(), "name",
+                    seller.name(), "activeProducts", 0)));
+        }
     }
 
     private void handle(HttpExchange exchange) throws IOException {

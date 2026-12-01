@@ -221,6 +221,12 @@ The case study covers the decisions, how they are tested and what review caught:
 
 Needs Docker. OpenSearch takes about 20 seconds to become healthy on first start.
 
+For the whole picture in one command, use
+[vitrine](https://github.com/heitorschleder/vitrine). `./demo up market` starts Vintém and Balaio from clones next to it, registers Balaio's orders service
+as Vintém's webhook endpoint, and places two sample orders (one by card, its package on its way; one by Pix).
+`./demo up` adds Talão, which invoices each confirmed order, and Prosa's support chat on the
+storefront. The steps below run Balaio without vitrine.
+
 Payments go to the Vintém sandbox, which runs from its own repository. Start it first if you want to
 pay orders; carts and checkout work without it, and payment then answers `503`.
 

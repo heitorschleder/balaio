@@ -441,10 +441,21 @@ somem do contador do carrinho no cabeçalho, e o carrinho e o botão de adiciona
 Com o catálogo fora do ar, o painel do vendedor mostra o aviso dentro do layout: um erro lançado
 pelo layout não cai no `error.tsx` do próprio segmento, por isso o layout trata o erro sozinho.
 
+**Chat de suporte (Prosa).** Com `PROSA_WIDGET_URL` definida, o layout da loja põe a tag de script do
+widget do Prosa (ADR 0014). A variável é lida a cada requisição, como `SHIPPING_PUBLIC_URL`; sem ela,
+não há tag. Só endereço absoluto `http`/`https` vale: outro valor gera um aviso no log e nenhuma tag.
+O script entra por `next/script` depois da hidratação e carrega uma vez só enquanto o comprador navega
+pela loja. O widget desenha o botão "Help" direto no `<body>`, fora do React, então uma navegação no
+cliente o levaria para o painel do vendedor (e o botão Voltar o traria de volta da loja para o painel).
+Por isso todo link entre as duas áreas é um `<a>` comum, que recarrega a página: "Seller dashboard" no
+cabeçalho da loja e, no painel, "Store page", "View in the store" e "Back to the storefront". Se o Prosa estiver fora do ar, o script não carrega e a loja funciona igual.
+
 **Perguntas de entrevista que este código responde**
 - Onde fica a chave de API do vendedor? Num cookie httpOnly; só o servidor do Next a lê e a envia ao
   catálogo.
 - Por que a chave de idempotência nasce no servidor e não no clique? Para que reenviar o mesmo
   formulário reuse a chave, e para que uma recusa troque a chave de propósito.
+- Que risco traz o script do widget? Ele roda como JavaScript da própria loja: não lê os cookies
+  httpOnly, mas lê e muda a página. Por isso a variável só deve apontar para um Prosa que você controla.
 - Por que um app e não dois? As duas áreas usam os mesmos tokens, o mesmo cliente HTTP e o mesmo
   catálogo; dois builds seriam duplicação sem ganho.

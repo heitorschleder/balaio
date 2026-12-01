@@ -43,7 +43,7 @@ export default async function EditProductPage({ params, searchParams }: Props) {
         <span>Created {formatDateTime(product.createdAt)}</span>
         <span>Updated {formatDateTime(product.updatedAt)}</span>
         <span>Version {product.version}</span>
-        {product.status === "ACTIVE" && <Link href={`/products/${product.id}`}>View in the store</Link>}
+        {product.status === "ACTIVE" && <a href={`/products/${product.id}`}>View in the store</a>}
       </p>
       {created && (
         <div className="tr-section">

@@ -61,6 +61,7 @@ flowchart LR
   web --> orders
   courierapp["Courier app<br/>React Native"] -- "courier key" --> shipping
   shopper -- "tracking WebSocket (ADR 0011)" --> shipping
+  shopper -. "support chat, if PROSA_WIDGET_URL (ADR 0014)" .-> prosa["Prosa widget<br/>(its own repository)"]
   web -- "shipments, tracking" --> shipping
 
   subgraph balaio["Balaio services"]
@@ -102,11 +103,13 @@ answers 503, and the backlog drains when it comes back.
 - [ADR 0011](docs/adr/0011-buyer-tracking-page.md): buyer tracking on the order page, straight from shipping's socket
 - [ADR 0012](docs/adr/0012-web-on-trama-and-product-images.md): the web app on Trama, and product images in the catalog
 - [ADR 0013](docs/adr/0013-courier-app-icons-and-timeline.md): courier app icons, the step timeline, and the generated app icon
+- [ADR 0014](docs/adr/0014-prosa-widget-on-the-storefront.md): Prosa's support chat on the shop pages, behind `PROSA_WIDGET_URL`
 - [ADR 0015](docs/adr/0015-seller-orders.md): sellers see their orders: catalog keys checked by orders, shipment state joined in the web app
 
 ### Web app
 
-The browser only talks to the web app, except for the public tracking socket (ADR 0011). Pages read from the services on the server; every write is a
+The browser only talks to the web app, except for the public tracking socket (ADR 0011) and, when
+`PROSA_WIDGET_URL` is set, Prosa's chat widget (ADR 0014). Pages read from the services on the server; every write is a
 server action. The seller's API key and the cart id live in httpOnly cookies. Checkout asks for the
 delivery address (CEP, state, city, district, street, number), which the orders service requires and
 the shipment copies. The pay form keeps an
@@ -128,6 +131,11 @@ a sidebar and a summary row of the seller's products by status, read from
 the seller's own items and total, the order status and the state of the seller's package (ADR 0015).
 Product images come from the catalog through the web app's `/media/`
 route. The sample products' images are drawings generated in the repo and labelled "Sample image".
+
+**Support chat.** With `PROSA_WIDGET_URL` set, the shop pages load the chat widget of
+[Prosa](https://github.com/heitorschleder/prosa), the support assistant: a "Help" button that opens a
+chat where the assistant tracks the buyer's order and can hand over to a person. Unset (the default),
+the storefront has no widget. The seller dashboard never has it (ADR 0014).
 
 | A seller's store page | Product | Seller dashboard |
 |---|---|---|
@@ -221,7 +229,9 @@ Open the storefront at <http://localhost:8423> (`WEB_PORT`) and the seller dashb
 on `127.0.0.1` only. The catalog listens on `localhost:8420` (`CATALOG_PORT`), the orders service on
 `localhost:8421` (`ORDERS_PORT`) and the shipping service on `localhost:8422` (`SHIPPING_PORT`).
 The storefront's tracking cards open shipping's socket from the browser at `SHIPPING_PUBLIC_URL`
-(default `http://localhost:` plus `SHIPPING_PORT`). Orders reaches Vintém at `http://host.docker.internal:8411` with Vintém's sample
+(default `http://localhost:` plus `SHIPPING_PORT`). To add Prosa's support chat to the shop pages, start
+Prosa from its repository and set `PROSA_WIDGET_URL=http://127.0.0.1:8611/widget/widget.js` before
+`docker compose up`; [vitrine](https://github.com/heitorschleder/vitrine) does this when it runs both. Orders reaches Vintém at `http://host.docker.internal:8411` with Vintém's sample
 merchant key; `VINTEM_BASE_URL` and `VINTEM_API_KEY` change them. The sandbox loads a sample
 catalog: three sample sellers and 41 sample products, all labeled "(sample)", and one sample courier.
 OpenSearch and Kafka are not published to the host.
@@ -503,7 +513,10 @@ Vintém sandbox running they also pay: a declined card and then a good one on th
 order confirmed), Pix paid by the sandbox bank, a paid order followed on its page from ready for
 pickup to delivered with no reload while the test plays the courier through the shipping API, and the
 same page with every tracking socket blocked, falling back to polling. Without Vintém those four are
-skipped with a reason.
+skipped with a reason. The support chat test (`e2e/prosa-widget.spec.ts`) runs one way or the other: with
+`PROSA_WIDGET_URL` unset it checks the storefront has no widget; with the same value set for the test
+and the web container, it serves a stand-in script and checks the widget loads once across shop pages,
+is gone in the seller dashboard, and that the shop works when the script does not load.
 
 ## Decisions
 

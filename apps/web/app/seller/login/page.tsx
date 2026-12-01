@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Notice, SandboxTag } from "@heitorschleder/trama";
 import { BalaioMark } from "@/components/BalaioMark";
 import { SANDBOX_DESCRIPTION } from "@/lib/sandbox";
@@ -32,7 +31,9 @@ export default async function SellerLoginPage({ searchParams }: { searchParams: 
         )}
         <SignInForm />
         <p className={styles.footer}>
-          <Link href="/">Back to the storefront</Link>
+          {/* Full page loads between the shop and the dashboard (ADR 0014). */}
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- a full load on purpose, see above */}
+          <a href="/">Back to the storefront</a>
         </p>
       </div>
     </main>

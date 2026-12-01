@@ -18,7 +18,9 @@ export function NavLinks({ storeHref }: { storeHref: string | null }) {
       </li>
       {storeHref && (
         <li>
-          <NavItem href={storeHref} label="Store page" icon={Store} linkAs={Link} />
+          {/* A plain link: a full page load into the shop, so the shop's support chat never comes back
+              into the dashboard on Back (ADR 0014). */}
+          <NavItem href={storeHref} label="Store page" icon={Store} />
         </li>
       )}
     </ul>

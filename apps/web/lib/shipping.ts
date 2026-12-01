@@ -26,7 +26,28 @@ export async function loadTracking(orderId: string, { baseUrl }: { baseUrl?: str
   }
 }
 
-/** One package by its tracking code; check the code with `isTrackingCode` first. */
+/**
+ * One package by its tracking code; check the code with `isTrackingCode` first. Only the buyer's
+ * fields are kept, so whatever shipping adds later never reaches the browser through this app.
+ */
 export async function getTracking(code: string, { baseUrl }: { baseUrl?: string } = {}): Promise<TrackingView> {
-  return (await serviceFetch<TrackingView>("shipping", `/tracking/${code}`, { baseUrl })).data;
+  const v = (await serviceFetch<TrackingView>("shipping", `/tracking/${code}`, { baseUrl })).data;
+  const p = v.currentPosition;
+  return {
+    trackingCode: v.trackingCode,
+    status: v.status,
+    sellerName: v.sellerName,
+    destination: { city: v.destination.city, state: v.destination.state },
+    items: v.items.map(({ title, quantity }) => ({ title, quantity })),
+    timeline: v.timeline.map(({ status, note, at }) => (note == null ? { status, at } : { status, note, at })),
+    ...(p && {
+      currentPosition: {
+        lat: p.lat,
+        lng: p.lng,
+        ...(p.accuracyM != null && { accuracyM: p.accuracyM }),
+        recordedAt: p.recordedAt,
+      },
+    }),
+    updatedAt: v.updatedAt,
+  };
 }

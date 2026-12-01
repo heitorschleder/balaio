@@ -34,8 +34,9 @@
   color: var(--color-text-muted);
 }
 
+/* Kept in the layout when empty: a live region that starts display:none may not be announced. */
 .connection:empty {
-  display: none;
+  margin: 0;
 }
 
 .position {

@@ -40,17 +40,25 @@ and it adds no new capability: the codes come from the order page, which the ord
 - A dropped socket reconnects after 1, 2, 4 … 30 s. From the third failed connection in a row the page
   also polls `GET /api/tracking/{code}` (a route handler that reads shipping on the server) every 10 s,
   and says so. Polling stops when the socket delivers a message again. A close with `4404` (unknown
-  code), or a package that is delivered or failed, ends tracking.
+  code), a poll answered with 404, or a package that is delivered or failed, ends tracking.
 - Confirmed but no shipments yet (the event is still on its way through Kafka): the page says it is
   preparing the shipment and refreshes until they appear. Shipping down: the rest of the order page
-  renders, with a notice that tracking is unavailable.
+  renders, with a notice that tracking is unavailable. The Delivery section is streamed behind a
+  Suspense boundary, so a slow shipping service delays only that section, not the payment and lines.
+- The polling route returns only the buyer's fields (code, status, seller, city and state, items,
+  timeline, position, `updatedAt`), copied field by field, so a field shipping adds later does not reach
+  the browser by accident.
 - The order page shows the full delivery address. The public tracking view still never does.
 
 ## Consequences
 
 - Shipping's port has to be reachable from the buyer's browser. In compose it is published on the
-  host already; behind a proxy, `SHIPPING_PUBLIC_URL` points at wherever `/ws/tracking` is exposed.
+  host already; behind a proxy, `SHIPPING_PUBLIC_URL` points at wherever `/ws/tracking` is exposed (a path prefix
+  such as `https://host/shipping` is kept).
 - Shipping accepts socket connections from any origin (`shipping.tracking.allowed-origins`, default
   `*`). That is intended for a capability URL with public, read-only data; restrict it in a deployment
   that knows its origins.
 - The web container now starts after shipping is healthy.
+- Reconnects and polling keep running while the tab is hidden. At most one request every 10 seconds
+  per open package is accepted for a sandbox; a deployment with many idle tabs could pause them on
+  `visibilitychange`.

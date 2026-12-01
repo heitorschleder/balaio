@@ -73,8 +73,8 @@ test.describe("paid orders", () => {
     await expect(card.getByText("Delivered").first()).toBeVisible();
     await expect(card.getByText("-25.42840, -49.27330")).toHaveCount(0);
     await expect(card.getByRole("listitem")).toHaveText([/^Delivered/, /^On its way/, /^Courier assigned/, /^Ready for pickup/]);
-    // Tracking is over: the connection line is empty and hidden.
-    await expect(card.getByRole("status")).toHaveCount(0);
+    // Tracking is over: the connection line is empty.
+    await expect(card.getByRole("status")).toHaveText("");
   });
 
   test("when the socket keeps failing, the page says so and keeps the package current by polling", async ({

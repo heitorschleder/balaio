@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { type ReactNode, Suspense } from "react";
 import { CopyButton } from "@/components/CopyButton";
 import { Notice } from "@/components/Notice";
 import { PageHeader } from "@/components/PageHeader";
@@ -120,7 +121,12 @@ export default async function OrderPage({ params }: Props) {
           {order.shippingAddress && <AddressPanel address={order.shippingAddress} />}
         </div>
       </div>
-      {order.status === "CONFIRMED" && <Delivery orderId={order.id} />}
+      {order.status === "CONFIRMED" && (
+        // Shipping is read after the rest of the page is sent: a slow shipping service delays only this section.
+        <Suspense fallback={<DeliverySection><p role="status">Loading tracking…</p></DeliverySection>}>
+          <Delivery orderId={order.id} />
+        </Suspense>
+      )}
     </>
   );
 }
@@ -200,8 +206,7 @@ function AddressPanel({ address }: { address: DeliveryAddress }) {
 async function Delivery({ orderId }: { orderId: string }) {
   const result = await loadTracking(orderId);
   return (
-    <section className={`section ${tracking.delivery}`} aria-labelledby="delivery">
-      <h2 id="delivery">Delivery</h2>
+    <DeliverySection>
       {!result.ok ? (
         <Notice tone="info">Tracking is unavailable right now. Your order is confirmed; reload this page in a moment.</Notice>
       ) : result.shipments.length === 0 ? (
@@ -219,6 +224,15 @@ async function Delivery({ orderId }: { orderId: string }) {
           />
         ))
       )}
+    </DeliverySection>
+  );
+}
+
+function DeliverySection({ children }: { children: ReactNode }) {
+  return (
+    <section className={`section ${tracking.delivery}`} aria-labelledby="delivery">
+      <h2 id="delivery">Delivery</h2>
+      {children}
     </section>
   );
 }

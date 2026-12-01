@@ -24,9 +24,11 @@ export function isFinished(status: ShipmentStatus): boolean {
   return status === "DELIVERED" || status === "DELIVERY_FAILED";
 }
 
-/** `http://host:8422` → `ws://host:8422/ws/tracking/<code>`. */
+/** `http://host:8422` → `ws://host:8422/ws/tracking/<code>`; a path in the base (`https://host/shipping`) is kept. */
 export function trackingSocketUrl(publicBase: string, code: string): string {
-  const url = new URL(`/ws/tracking/${encodeURIComponent(code)}`, publicBase);
+  const base = new URL(publicBase);
+  if (!base.pathname.endsWith("/")) base.pathname += "/";
+  const url = new URL(`ws/tracking/${encodeURIComponent(code)}`, base);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   return url.toString();
 }

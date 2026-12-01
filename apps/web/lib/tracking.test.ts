@@ -91,6 +91,15 @@ describe("trackingSocketUrl", () => {
     expect(() => trackingSocketUrl("localhost:8422 oops", "BLKXURZSEVBK")).toThrow();
   });
 
+  it("keeps a path prefix in the base, for shipping behind a proxy path", () => {
+    expect(trackingSocketUrl("https://shop.example/shipping", "BLKXURZSEVBK")).toBe(
+      "wss://shop.example/shipping/ws/tracking/BLKXURZSEVBK",
+    );
+    expect(trackingSocketUrl("https://shop.example/shipping/", "BLKXURZSEVBK")).toBe(
+      "wss://shop.example/shipping/ws/tracking/BLKXURZSEVBK",
+    );
+  });
+
   it("swaps the scheme and appends the code", () => {
     expect(trackingSocketUrl("http://localhost:8422", "BLKXURZSEVBK")).toBe("ws://localhost:8422/ws/tracking/BLKXURZSEVBK");
     expect(trackingSocketUrl("https://ship.example/", "BLKXURZSEVBK")).toBe("wss://ship.example/ws/tracking/BLKXURZSEVBK");

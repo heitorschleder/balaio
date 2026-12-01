@@ -1,7 +1,7 @@
 import { createServer, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { loadTracking } from "./shipping";
+import { getTracking, loadTracking } from "./shipping";
 
 const ORDER = "6f1c2c8e-1d2a-4c55-9a0e-3d1f2b9a7c10";
 let server: Server;
@@ -57,5 +57,26 @@ describe("loadTracking", () => {
     routes = { [`/orders/${ORDER}/shipments`]: (res) => res.writeHead(503).end() };
     expect(await loadTracking(ORDER, { baseUrl })).toEqual({ ok: false });
     expect(await loadTracking(ORDER, { baseUrl: "http://127.0.0.1:1" })).toEqual({ ok: false });
+  });
+});
+
+describe("getTracking", () => {
+  it("keeps only the fields the buyer's view has, so a new field on shipping's side cannot leak", async () => {
+    const withExtras = {
+      ...view("BLAAAAAAAAAA", "Casa Aroma"),
+      destination: { city: "Curitiba", state: "PR", street: "Rua XV de Novembro" },
+      items: [{ title: "Chaleira", quantity: 1, sku: "X-1" }],
+      timeline: [{ status: "READY_FOR_PICKUP", at: "2026-11-30T12:00:00Z", actor: "c-1" }],
+      currentPosition: { lat: -25.4, lng: -49.2, accuracyM: 12, recordedAt: "2026-11-30T12:01:00Z", courierId: "c-1" },
+      recipient: "Ana Lima",
+    };
+    routes = { "/tracking/BLAAAAAAAAAA": json(withExtras) };
+
+    expect(await getTracking("BLAAAAAAAAAA", { baseUrl })).toEqual({
+      ...view("BLAAAAAAAAAA", "Casa Aroma"),
+      items: [{ title: "Chaleira", quantity: 1 }],
+      timeline: [{ status: "READY_FOR_PICKUP", at: "2026-11-30T12:00:00Z" }],
+      currentPosition: { lat: -25.4, lng: -49.2, accuracyM: 12, recordedAt: "2026-11-30T12:01:00Z" },
+    });
   });
 });

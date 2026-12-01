@@ -84,7 +84,13 @@ export function LiveTracking({
     const readOnce = async () => {
       try {
         const response = await fetch(`/api/tracking/${code}`, { cache: "no-store" });
-        if (stopped || !response.ok) return;
+        if (stopped) return;
+        if (response.status === 404) {
+          // The code is gone (like a socket closed with 4404): polling again would never help.
+          stop();
+          return;
+        }
+        if (!response.ok) return;
         update(mergeView(latest.current, (await response.json()) as TrackingView));
         if (isFinished(latest.current.status)) {
           socket?.close();
@@ -140,6 +146,8 @@ export function LiveTracking({
     };
 
     connect();
+    // In development, strict mode runs this effect twice: the first socket is closed while still
+    // connecting, and the browser logs "closed before the connection is established". Harmless.
     return () => {
       stopped = true;
       stopPolling();
@@ -168,6 +176,10 @@ export function LiveTracking({
         {view.destination.state}
       </p>
 
+      {/* Status changes are the news here; the badge and the timeline alone are silent to screen readers. */}
+      <p className="visually-hidden" aria-live="polite">
+        {view.status !== initial.status ? `Package from ${view.sellerName}: ${describeEvent(view.timeline.at(-1) ?? { status: view.status })}` : ""}
+      </p>
       <p className={styles.connection} role="status">
         {connection === "idle"
           ? ""

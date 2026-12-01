@@ -435,8 +435,9 @@ widget do Prosa (ADR 0014). A variável é lida a cada requisição, como `SHIPP
 não há tag. Só endereço absoluto `http`/`https` vale: outro valor gera um aviso no log e nenhuma tag.
 O script entra por `next/script` depois da hidratação e carrega uma vez só enquanto o comprador navega
 pela loja. O widget desenha o botão "Help" direto no `<body>`, fora do React, então uma navegação no
-cliente o levaria para o painel do vendedor. Por isso o link "Seller dashboard" é um `<a>` comum, que
-recarrega a página. Se o Prosa estiver fora do ar, o script não carrega e a loja funciona igual.
+cliente o levaria para o painel do vendedor (e o botão Voltar o traria de volta da loja para o painel).
+Por isso todo link entre as duas áreas é um `<a>` comum, que recarrega a página: "Seller dashboard" no
+cabeçalho da loja e, no painel, "Store page", "View in the store" e "Back to the storefront". Se o Prosa estiver fora do ar, o script não carrega e a loja funciona igual.
 
 **Perguntas de entrevista que este código responde**
 - Onde fica a chave de API do vendedor? Num cookie httpOnly; só o servidor do Next a lê e a envia ao

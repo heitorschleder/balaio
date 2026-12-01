@@ -61,6 +61,7 @@ flowchart LR
   web --> orders
   courierapp["Courier app<br/>React Native"] -- "courier key" --> shipping
   shopper -- "tracking WebSocket (ADR 0011)" --> shipping
+  shopper -. "support chat, if PROSA_WIDGET_URL (ADR 0014)" .-> prosa["Prosa widget<br/>(its own repository)"]
   web -- "shipments, tracking" --> shipping
 
   subgraph balaio["Balaio services"]
@@ -102,10 +103,12 @@ answers 503, and the backlog drains when it comes back.
 - [ADR 0011](docs/adr/0011-buyer-tracking-page.md): buyer tracking on the order page, straight from shipping's socket
 - [ADR 0012](docs/adr/0012-web-on-trama-and-product-images.md): the web app on Trama, and product images in the catalog
 - [ADR 0013](docs/adr/0013-courier-app-icons-and-timeline.md): courier app icons, the step timeline, and the generated app icon
+- [ADR 0014](docs/adr/0014-prosa-widget-on-the-storefront.md): Prosa's support chat on the shop pages, behind `PROSA_WIDGET_URL`
 
 ### Web app
 
-The browser only talks to the web app, except for the public tracking socket (ADR 0011). Pages read from the services on the server; every write is a
+The browser only talks to the web app, except for the public tracking socket (ADR 0011) and, when
+`PROSA_WIDGET_URL` is set, Prosa's chat widget (ADR 0014). Pages read from the services on the server; every write is a
 server action. The seller's API key and the cart id live in httpOnly cookies. Checkout asks for the
 delivery address (CEP, state, city, district, street, number), which the orders service requires and
 the shipment copies. The pay form keeps an

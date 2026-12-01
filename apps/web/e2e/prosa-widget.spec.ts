@@ -58,6 +58,17 @@ test.describe("with PROSA_WIDGET_URL", () => {
     await expect(page.locator("[data-prosa-launcher]")).toHaveCount(0);
   });
 
+  test("going back from the shop to the seller pages leaves no launcher behind", async ({ page }) => {
+    await standInWidget(page);
+    await page.goto("/seller/login");
+    await page.getByRole("link", { name: "Back to the storefront" }).click();
+    await expect(page.getByRole("button", { name: "Chat with support" })).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/seller\/login/);
+    await expect(page.getByRole("link", { name: "Back to the storefront" })).toBeVisible();
+    await expect(page.locator("[data-prosa-launcher]")).toHaveCount(0);
+  });
+
   test("the shop works when Prosa does not answer", async ({ page }) => {
     const errors: Error[] = [];
     page.on("pageerror", (error) => errors.push(error));

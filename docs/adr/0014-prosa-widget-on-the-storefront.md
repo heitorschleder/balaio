@@ -29,8 +29,10 @@ The shop layout reads `PROSA_WIDGET_URL` on each request. Unset or blank means n
   second launcher.
 - Shop pages only. The seller dashboard is for sellers, and Prosa's widget looks up a buyer's order.
   The loader appends its launcher to `<body>`, outside React, so a client navigation would carry it
-  into `/seller`. The header's "Seller dashboard" link is therefore a plain `<a>`: a full page load
-  across the two areas.
+  into `/seller`, and so would the Back button after a client navigation from the dashboard into the
+  shop. Every link that crosses between the two areas is therefore a plain `<a>`: the header's
+  "Seller dashboard", and the dashboard's "Store page", "View in the store" and "Back to the
+  storefront". Each crossing is a full page load, in both directions.
 - When the widget is on, the shop's content gets extra bottom padding, so the end of a page scrolls
   clear of the fixed launcher on a phone.
 - Compose passes `PROSA_WIDGET_URL: ${PROSA_WIDGET_URL:-}`: empty by default. `vitrine` sets it when it

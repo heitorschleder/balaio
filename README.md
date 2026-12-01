@@ -435,7 +435,7 @@ checks this: it writes a record, recreates the broker container and expects the 
 ### The courier app
 
 [`apps/courier`](apps/courier/README.md) does the same steps from a phone. Start it with
-`cd apps/courier && npm ci && npm start` (Node 22, see "Node version" below), open it in a simulator or the browser, and sign
+`cd apps/courier && npm ci && npm start` (Node 22, see [Node version](#node-version)), open it in a simulator or the browser, and sign
 in with the sample courier key. Claim the package in Available, confirm pickup, and the app sends a
 sandbox GPS point every 5 seconds. The tracking socket above receives each one. Points recorded
 without a connection wait on the phone and go out when it is back.

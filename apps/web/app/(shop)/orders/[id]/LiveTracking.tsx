@@ -8,6 +8,7 @@ import { formatDateTime } from "@/lib/dates";
 import {
   applyMessage,
   describeEvent,
+  failuresAfterClose,
   isFinished,
   mergeView,
   nextStep,
@@ -18,7 +19,11 @@ import {
 import type { ShipmentStatus, TrackingView } from "@/lib/types";
 import styles from "./tracking.module.css";
 
-type Connection = "connecting" | "live" | "reconnecting" | "polling" | "stopped";
+/**
+ * "idle" (until the first message or failure) renders nothing: the server cannot know whether the
+ * browser will run the socket, and the snapshot follows the connection within milliseconds.
+ */
+type Connection = "idle" | "live" | "reconnecting" | "polling" | "stopped";
 
 const TONES: Record<ShipmentStatus, Tone> = {
   READY_FOR_PICKUP: "neutral",
@@ -28,8 +33,7 @@ const TONES: Record<ShipmentStatus, Tone> = {
   DELIVERY_FAILED: "danger",
 };
 
-const CONNECTION_TEXT: Record<Exclude<Connection, "stopped">, string> = {
-  connecting: "Connecting to live updates…",
+const CONNECTION_TEXT: Record<Exclude<Connection, "idle" | "stopped">, string> = {
   live: "Live: changes appear here as they happen.",
   reconnecting: "Connection lost. Reconnecting…",
   polling: `Live updates are unavailable; checking every ${POLL_INTERVAL_MS / 1000} seconds.`,
@@ -49,7 +53,7 @@ export function LiveTracking({
   timeZone: string;
 }) {
   const [view, setView] = useState(initial);
-  const [connection, setConnection] = useState<Connection>(isFinished(initial.status) ? "stopped" : "connecting");
+  const [connection, setConnection] = useState<Connection>("idle");
   const latest = useRef(initial);
   const code = initial.trackingCode;
   const startedFinished = isFinished(initial.status);
@@ -93,21 +97,11 @@ export function LiveTracking({
 
     const connect = () => {
       let received = false;
-      const ws = new WebSocket(trackingSocketUrl(publicUrl, code));
-      socket = ws;
-      ws.onmessage = (event) => {
-        if (!received) {
-          received = true;
-          failures = 0;
-          stopPolling();
-          setConnection("live");
-        }
-        if (typeof event.data === "string") update(applyMessage(latest.current, event.data));
-      };
-      ws.onclose = (event) => {
+      const openedAt = Date.now();
+      const closed = (code: number) => {
         if (stopped) return;
-        failures = received ? 1 : failures + 1;
-        const step = nextStep({ code: event.code, failures, finished: isFinished(latest.current.status) });
+        failures = failuresAfterClose({ previous: failures, received, openMs: Date.now() - openedAt });
+        const step = nextStep({ code, failures, finished: isFinished(latest.current.status) });
         if (step.kind === "stop") {
           stop();
           return;
@@ -119,6 +113,30 @@ export function LiveTracking({
         }
         retry = setTimeout(connect, step.delayMs);
       };
+
+      let ws: WebSocket;
+      try {
+        ws = new WebSocket(trackingSocketUrl(publicUrl, code));
+      } catch {
+        // A bad SHIPPING_PUBLIC_URL, or ws: from an https: page: handled like a dropped connection.
+        // Deferred: the first attempt runs inside the effect, which must not set state synchronously.
+        retry = setTimeout(() => closed(1006), 0);
+        return;
+      }
+      socket = ws;
+      ws.onmessage = (event) => {
+        if (!received) {
+          received = true;
+          stopPolling();
+          setConnection("live");
+        }
+        if (typeof event.data === "string") update(applyMessage(latest.current, event.data));
+        if (isFinished(latest.current.status)) {
+          stop();
+          ws.close();
+        }
+      };
+      ws.onclose = (event) => closed(event.code);
     };
 
     connect();
@@ -151,7 +169,9 @@ export function LiveTracking({
       </p>
 
       <p className={styles.connection} role="status">
-        {connection === "stopped"
+        {connection === "idle"
+          ? ""
+          : connection === "stopped"
           ? finished
             ? ""
             : "Live updates stopped. Reload the page to check again."
@@ -169,7 +189,7 @@ export function LiveTracking({
         </p>
       )}
 
-      <ol className={styles.timeline} aria-label={`Tracking history, newest first`}>
+      <ol className={styles.timeline} aria-label="Tracking history, newest first">
         {timeline.map((event) => (
           <li key={`${event.status}-${event.at}`}>
             <span>{describeEvent(event)}</span>

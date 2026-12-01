@@ -21,7 +21,8 @@ created through the APIs.
 
 A shopper opens a sample seller's store, filters by category, adds two bags of coffee to the cart,
 checks out with a delivery address and pays by card through Vintém. The order page then follows the
-package live while the sample courier claims it, picks it up, sends a sandbox GPS point and delivers it.
+package live while a courier, driven through the shipping API, claims it, picks it up, sends a sandbox
+GPS point and delivers it.
 
 ![Storefront: seller's store, category filter, product, cart, checkout, card payment and live tracking](docs/images/demo-storefront.gif)
 
@@ -467,9 +468,10 @@ The e2e tests create their own sellers, products and stock through the services,
 sample data without touching it. They cover search with facets, an unknown product, checkout refused
 for lack of stock, the seller sign-in, a duplicate SKU and an edit made in another tab (412). With the
 Vintém sandbox running they also pay: a declined card and then a good one on the same page (one
-order confirmed), Pix paid by the sandbox bank, and a paid order followed on its page from ready for
-pickup to delivered, with no reload, while the test plays the courier through the shipping API.
-Without Vintém those three are skipped with a reason.
+order confirmed), Pix paid by the sandbox bank, a paid order followed on its page from ready for
+pickup to delivered with no reload while the test plays the courier through the shipping API, and the
+same page with every tracking socket blocked, falling back to polling. Without Vintém those four are
+skipped with a reason.
 
 ## Decisions
 

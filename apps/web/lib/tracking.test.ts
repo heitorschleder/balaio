@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { applyMessage, describeEvent, isTrackingCode, mergeView, nextStep, trackingSocketUrl } from "./tracking";
+import {
+  applyMessage,
+  describeEvent,
+  failuresAfterClose,
+  isTrackingCode,
+  mergeView,
+  nextStep,
+  trackingSocketUrl,
+} from "./tracking";
 import type { TrackingView } from "./types";
 
 const view = (overrides: Partial<TrackingView> = {}): TrackingView => ({
@@ -79,6 +87,10 @@ describe("nextStep", () => {
 });
 
 describe("trackingSocketUrl", () => {
+  it("throws on a base that is not a URL, which the component treats as a failed connection", () => {
+    expect(() => trackingSocketUrl("localhost:8422 oops", "BLKXURZSEVBK")).toThrow();
+  });
+
   it("swaps the scheme and appends the code", () => {
     expect(trackingSocketUrl("http://localhost:8422", "BLKXURZSEVBK")).toBe("ws://localhost:8422/ws/tracking/BLKXURZSEVBK");
     expect(trackingSocketUrl("https://ship.example/", "BLKXURZSEVBK")).toBe("wss://ship.example/ws/tracking/BLKXURZSEVBK");
@@ -101,6 +113,31 @@ describe("mergeView", () => {
     const polled = view({ status: "PICKED_UP", updatedAt: "2026-11-30T12:04:00Z" });
     expect(mergeView(pushed, polled)).toBe(pushed);
     expect(mergeView(polled, pushed)).toBe(pushed);
+  });
+});
+
+describe("mergeView and positions", () => {
+  it("keeps a newer GPS point when a late poll brings the same status with an older one", () => {
+    const pushed = view({ currentPosition: point("2026-11-30T12:03:00Z") });
+    const polled = view({ currentPosition: point("2026-11-30T12:01:00Z") });
+    expect(mergeView(pushed, polled).currentPosition?.recordedAt).toBe("2026-11-30T12:03:00Z");
+  });
+
+  it("drops the point once the package is no longer on its way", () => {
+    const pushed = view({ currentPosition: point("2026-11-30T12:03:00Z") });
+    const delivered = view({ status: "DELIVERED", updatedAt: "2026-11-30T12:05:00Z" });
+    expect(mergeView(pushed, delivered).currentPosition).toBeUndefined();
+  });
+});
+
+describe("failuresAfterClose", () => {
+  it("starts over only after a socket that stayed up", () => {
+    expect(failuresAfterClose({ previous: 4, received: true, openMs: 60_000 })).toBe(1);
+  });
+
+  it("keeps counting when a socket drops right after its snapshot, so the backoff still grows", () => {
+    expect(failuresAfterClose({ previous: 2, received: true, openMs: 500 })).toBe(3);
+    expect(failuresAfterClose({ previous: 2, received: false, openMs: 0 })).toBe(3);
   });
 });
 

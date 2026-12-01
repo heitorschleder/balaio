@@ -59,7 +59,14 @@ function isPosition(value: unknown): value is TrackingPosition {
 /** The newer of two views of the same package; used for socket messages and for polled reads. */
 export function mergeView(current: TrackingView, incoming: TrackingView): TrackingView {
   if (incoming.trackingCode !== current.trackingCode) return current;
-  return time(incoming.updatedAt) >= time(current.updatedAt) ? incoming : current;
+  if (time(incoming.updatedAt) < time(current.updatedAt)) return current;
+  // A recorded point does not move updatedAt, so a late read can carry an older point: keep the newer one.
+  const kept = current.currentPosition;
+  const read = incoming.currentPosition;
+  if (incoming.status === "PICKED_UP" && kept && (!read || time(read.recordedAt) < time(kept.recordedAt))) {
+    return { ...incoming, currentPosition: kept };
+  }
+  return incoming;
 }
 
 /** Applies one socket message; anything unreadable, older or about another package leaves `current` as it is. */
@@ -83,10 +90,21 @@ export function applyMessage(current: TrackingView, raw: string): TrackingView {
   return current;
 }
 
+/** A socket open this long before it closed was working; the next failure counts from one again. */
+const STABLE_MS = 10_000;
+
+/**
+ * Failed connections in a row after a close. A socket that delivers its snapshot and drops at once
+ * (a proxy's idle timeout, a slow client dropped by shipping) still counts, so the backoff keeps growing.
+ */
+export function failuresAfterClose({ previous, received, openMs }: { previous: number; received: boolean; openMs: number }): number {
+  return received && openMs >= STABLE_MS ? 1 : previous + 1;
+}
+
 export type Step = { kind: "stop" } | { kind: "retry"; delayMs: number; poll: boolean };
 
 /**
- * What to do after the socket closed. `failures` counts closes in a row without a message received.
+ * What to do after the socket closed. `failures` comes from `failuresAfterClose`.
  * A finished package or an unknown code ends tracking; anything else reconnects with backoff, and
  * from the third failure the page also polls so it stays current behind a proxy that drops sockets.
  */

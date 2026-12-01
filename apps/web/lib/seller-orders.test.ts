@@ -74,6 +74,14 @@ describe("loadShipmentStates", () => {
     expect(await loadShipmentStates([ORDER_1, ORDER_2], SELLER, { baseUrl })).toBeNull();
   });
 
+  it("is null when shipping answers something that is not JSON", async () => {
+    routes = {
+      [`/orders/${ORDER_1}/shipments`]: (res) => res.writeHead(200, { "content-type": "text/html" }).end("<html>"),
+    };
+
+    expect(await loadShipmentStates([ORDER_1], SELLER, { baseUrl })).toBeNull();
+  });
+
   it("is null when shipping cannot be reached", async () => {
     expect(await loadShipmentStates([ORDER_1], SELLER, { baseUrl: "http://127.0.0.1:1" })).toBeNull();
   });

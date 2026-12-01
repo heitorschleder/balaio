@@ -29,6 +29,14 @@ test("a seller sees an order for their product, and only their part of it", asyn
   await expect(row).toContainText("Ana Lima");
   await expect(row).toContainText("Not paid yet");
 
+  // On a phone, items, total and shipment move into the Order and Status cells, labelled for screen readers.
+  await page.setViewportSize({ width: 390, height: 900 });
+  const cells = row.getByRole("cell");
+  await expect(cells.first()).toContainText(`Items: 2 × ${title}`);
+  await expect(cells.first()).toContainText("Your total: R$ 91,80");
+  await expect(row.getByText("Shipment: Not paid yet")).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 720 });
+
   await page.getByRole("link", { name: "Cancelled" }).click();
   await expect(page.getByText("No cancelled orders")).toBeVisible();
 

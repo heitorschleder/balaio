@@ -1,4 +1,4 @@
-import { ApiError, serviceFetch } from "./http";
+import { serviceFetch } from "./http";
 import { idSegment } from "./ids";
 import type { OrderShipment, ShipmentStatus } from "./types";
 
@@ -9,7 +9,8 @@ export function shipmentFor(list: OrderShipment[], sellerId: string): OrderShipm
 
 /**
  * The state of the seller's package for each order, from shipping's per-order list (ADR 0015). Null as a
- * whole when shipping fails: the order list still renders and says shipment state is unavailable.
+ * whole when shipping fails in any way (down, an error, a body that is not JSON): the order list still
+ * renders and says shipment state is unavailable.
  */
 export async function loadShipmentStates(
   orderIds: string[],
@@ -25,7 +26,7 @@ export async function loadShipmentStates(
     );
     return new Map(entries);
   } catch (error) {
-    if (error instanceof ApiError) return null;
-    throw error;
+    console.error("shipment state unavailable:", error instanceof Error ? error.message : error);
+    return null;
   }
 }

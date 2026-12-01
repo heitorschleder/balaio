@@ -132,10 +132,15 @@ export default async function SellerOrdersPage({ searchParams }: Props) {
                         {order.id.slice(0, 8)}
                       </div>
                       {/* Phones keep two columns: items and total go under the order, shipment under the status. */}
+                      {/* Hidden labels: these lines sit under the "Order" header for a screen reader. */}
                       <div className={`tr-muted tr-truncate ${styles.narrow} ${styles.narrowItems}`} title={items}>
+                        <span className="tr-visually-hidden">Items: </span>
                         {items}
                       </div>
-                      <div className={`${styles.narrow} ${styles.narrowTotal}`}>{total}</div>
+                      <div className={`${styles.narrow} ${styles.narrowTotal}`}>
+                        <span className="tr-visually-hidden">Your total: </span>
+                        {total}
+                      </div>
                     </td>
                     <td className={`tr-muted nowrap ${list.wide}`}>{formatDateTime(order.createdAt)}</td>
                     <td className={list.wide}>
@@ -152,7 +157,10 @@ export default async function SellerOrdersPage({ searchParams }: Props) {
                     <td className={`tr-num ${list.wide}`}>{total}</td>
                     <td>
                       <StatusBadge label={orderStatus.label} tone={orderStatus.tone} icon={orderStatus.icon} />
-                      <div className={`tr-muted nowrap ${styles.narrow}`}>{shipment}</div>
+                      <div className={`tr-muted nowrap ${styles.narrow}`}>
+                        <span className="tr-visually-hidden">Shipment: </span>
+                        {shipment}
+                      </div>
                     </td>
                     <td className={`nowrap ${list.wide}`}>{shipment}</td>
                   </tr>

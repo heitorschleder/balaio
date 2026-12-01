@@ -29,7 +29,7 @@ class SampleFiscalProfilesTest extends IntegrationTestBase {
 
         seed.execute(dataSource);
 
-        assertThat(jdbc.sql("SELECT count(*) FROM seller_fiscal_profile WHERE legal_name LIKE '%(sample data)'")
+        assertThat(jdbc.sql("SELECT count(*) FROM seller_fiscal_profile WHERE seller_id::text LIKE '00000000-0000-4000-b000-00000000000_'")
                 .query(Integer.class).single()).isEqualTo(3);
         assertThat(jdbc.sql("SELECT talao_issuer_id FROM seller_fiscal_profile WHERE seller_id = :s")
                 .param("s", CASA_AROMA).query(UUID.class).single()).isEqualTo(issuer);

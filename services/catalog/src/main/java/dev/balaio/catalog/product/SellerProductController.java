@@ -27,6 +27,9 @@ public class SellerProductController {
 
     public record ProductPage(List<Product> items, int page, int size) {}
 
+    /** How many of the seller's products are in each status. */
+    public record Summary(long active, long draft, long archived) {}
+
     private final ProductService products;
 
     public SellerProductController(ProductService products) {
@@ -48,6 +51,11 @@ public class SellerProductController {
                      @RequestParam(defaultValue = "1") int page,
                      @RequestParam(defaultValue = "20") int size) {
         return new ProductPage(products.listOwn(seller, status, page, size), page, size);
+    }
+
+    @GetMapping("/summary")
+    Summary summary(@RequestAttribute(CurrentSeller.ATTRIBUTE) Seller seller) {
+        return products.summaryOwn(seller);
     }
 
     @GetMapping("/{id}")

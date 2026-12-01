@@ -252,6 +252,17 @@ curl -si -X PUT localhost:8420/seller/products/<id> -H "$KEY" -H 'If-Match: "1"'
 
 curl -s 'localhost:8420/search?q=leiteira'      # found within a second
 curl -s 'localhost:8420/products/<id>'          # public product page, read from Postgres
+curl -s localhost:8420/seller/products/summary -H "$KEY"   # {"active":…,"draft":…,"archived":…}
+```
+
+Product photos. `GET /products/{id}` lists `images` (`url`, `alt`) in order, and each search hit has its
+main `image` or `null`. The sample products have two drawn images each, marked "Sample image"
+(`scripts/sample-images/generate.mjs` draws them and writes the seed). The catalog serves them under
+`/media/`; the web app proxies that path. There is no upload yet.
+
+```bash
+curl -s localhost:8420/products/00000000-0000-4000-b200-000000000001 | jq .images
+curl -sI localhost:8420/media/sample/ca-caf-001-1.svg    # image/svg+xml
 ```
 
 Create a seller as the operator. The response shows the API key once.

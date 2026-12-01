@@ -210,4 +210,24 @@ class ProductApiTest extends IntegrationTestBase {
                 .param("id", id).update())
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
+
+    @Test
+    void sellerSummaryCountsOwnProductsByStatus() {
+        var seller = TestSellers.create(api());
+        var other = TestSellers.create(api());
+        TestProducts.create(api(), seller, body("SUM-1", "Rascunho", "casa", 1000, null));
+        TestProducts.create(api(), seller, body("SUM-2", "À venda", "casa", 1000, "ACTIVE"));
+        TestProducts.create(api(), seller, body("SUM-3", "Arquivado", "casa", 1000, "ARCHIVED"));
+        TestProducts.create(api(), other, body("SUM-4", "De outra loja", "casa", 1000, "ACTIVE"));
+
+        var summary = api().get().uri("/seller/products/summary").header("Authorization", seller.bearer())
+                .retrieve().toEntity(JsonNode.class);
+        assertThat(summary.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(summary.getBody().get("active").asLong()).isEqualTo(1);
+        assertThat(summary.getBody().get("draft").asLong()).isEqualTo(1);
+        assertThat(summary.getBody().get("archived").asLong()).isEqualTo(1);
+
+        var anonymous = api().get().uri("/seller/products/summary").retrieve().toEntity(JsonNode.class);
+        assertThat(anonymous.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
 }

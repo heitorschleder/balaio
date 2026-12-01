@@ -92,6 +92,18 @@ public class ProductRepository {
                 .list();
     }
 
+    SellerProductController.Summary countsByStatus(UUID sellerId) {
+        return jdbc.sql("""
+                SELECT count(*) FILTER (WHERE status = 'ACTIVE')   AS active,
+                       count(*) FILTER (WHERE status = 'DRAFT')    AS draft,
+                       count(*) FILTER (WHERE status = 'ARCHIVED') AS archived
+                  FROM product WHERE seller_id = :sellerId""")
+                .param("sellerId", sellerId)
+                .query((rs, row) -> new SellerProductController.Summary(
+                        rs.getLong("active"), rs.getLong("draft"), rs.getLong("archived")))
+                .single();
+    }
+
     Optional<PublicProduct> findPublic(UUID id) {
         return jdbc.sql("""
                 SELECT p.id, p.sku, p.title, p.description, p.price_minor, p.currency, p.updated_at,

@@ -66,6 +66,10 @@ public class ProductService {
         return products.listOwn(seller.id(), status, size, (page - 1) * size);
     }
 
+    public SellerProductController.Summary summaryOwn(Seller seller) {
+        return products.countsByStatus(seller.id());
+    }
+
     public PublicProduct getPublic(UUID id) {
         return products.findPublic(id).map(product -> product.withImages(images.imagesOf(id))).orElseThrow(() -> notFound(id));
     }

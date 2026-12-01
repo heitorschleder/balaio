@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 class TrackingController {
 
-    record OrderShipment(String trackingCode, String sellerName, String status) {}
+    record OrderShipment(String trackingCode, UUID sellerId, String sellerName, String status) {}
 
     private final ShipmentRepository shipments;
     private final TrackingViews views;
@@ -34,7 +34,7 @@ class TrackingController {
     @GetMapping("/orders/{orderId}/shipments")
     List<OrderShipment> forOrder(@PathVariable UUID orderId) {
         return shipments.forOrder(orderId).stream()
-                .map(s -> new OrderShipment(s.trackingCode(), s.sellerName(), s.status().name()))
+                .map(s -> new OrderShipment(s.trackingCode(), s.sellerId(), s.sellerName(), s.status().name()))
                 .toList();
     }
 

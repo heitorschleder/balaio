@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import controls from "@/components/controls.module.css";
+import { buttonClass } from "@heitorschleder/trama";
 import { cancelOrder } from "./actions";
 
 /** Two steps, because cancelling releases the items and cannot be undone. */
@@ -19,26 +19,26 @@ export function CancelOrderButton({ orderId }: { orderId: string }) {
   }
 
   return (
-    <div className="stack">
+    <div className="tr-stack">
       {confirming ? (
-        <div className={controls.row}>
+        <div className="tr-row">
           <span>Release the items and cancel?</span>
-          <button type="button" className={`${controls.button} ${controls.dangerSolid}`} onClick={confirm} disabled={pending}>
+          <button type="button" className={buttonClass("dangerSolid")} onClick={confirm} disabled={pending}>
             {pending ? "Cancelling…" : "Cancel order"}
           </button>
-          <button type="button" className={`${controls.button} ${controls.secondary}`} onClick={() => setConfirming(false)} disabled={pending}>
+          <button type="button" className={buttonClass("secondary")} onClick={() => setConfirming(false)} disabled={pending}>
             Keep order
           </button>
         </div>
       ) : (
         <div>
-          <button type="button" className={`${controls.button} ${controls.danger}`} onClick={() => setConfirming(true)}>
+          <button type="button" className={buttonClass("danger")} onClick={() => setConfirming(true)}>
             Cancel order
           </button>
         </div>
       )}
       {error && (
-        <p className={controls.fieldError} role="alert">
+        <p className="tr-field__error" role="alert">
           {error}
         </p>
       )}

@@ -1,8 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Notice } from "@/components/Notice";
-import { SandboxTag } from "@/components/SandboxTag";
-import controls from "@/components/controls.module.css";
+import { buttonClass, Notice, SandboxTag } from "@heitorschleder/trama";
+import { SANDBOX_DESCRIPTION } from "@/lib/sandbox";
 import { loadSeller } from "@/lib/seller-api";
 import { signOut } from "./actions";
 import styles from "./shell.module.css";
@@ -17,7 +16,7 @@ export default async function SellerLayout({ children }: { children: ReactNode }
             <Link href="/seller/products" className={styles.brandLink}>
               Balaio seller
             </Link>
-            <SandboxTag />
+            <SandboxTag description={SANDBOX_DESCRIPTION} />
           </div>
           <div className={styles.account}>
             {result.ok && (
@@ -26,7 +25,7 @@ export default async function SellerLayout({ children }: { children: ReactNode }
               </Link>
             )}
             <form action={signOut}>
-              <button type="submit" className={`${controls.button} ${controls.secondary}`}>
+              <button type="submit" className={buttonClass("secondary")}>
                 Sign out
               </button>
             </form>

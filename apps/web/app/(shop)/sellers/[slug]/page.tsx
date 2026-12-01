@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { PageHeader } from "@/components/PageHeader";
+import { PageHeader } from "@heitorschleder/trama";
 import { seller as getSeller } from "@/lib/catalog";
 import { isNotFound } from "@/lib/http";
 import { parseSearchParams } from "@/lib/search-params";

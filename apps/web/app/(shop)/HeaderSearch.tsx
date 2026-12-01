@@ -1,13 +1,13 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import controls from "@/components/controls.module.css";
+import { buttonClass } from "@heitorschleder/trama";
 import styles from "./shop.module.css";
 
 function SearchForm({ q }: { q: string }) {
   return (
     <form action="/" role="search" className={styles.search}>
-      <label htmlFor="header-q" className="visually-hidden">
+      <label htmlFor="header-q" className="tr-visually-hidden">
         Search products
       </label>
       <input
@@ -18,9 +18,9 @@ function SearchForm({ q }: { q: string }) {
         defaultValue={q}
         placeholder="Search products"
         maxLength={200}
-        className={`${controls.input} ${styles.searchInput}`}
+        className={`tr-input ${styles.searchInput}`}
       />
-      <button type="submit" className={`${controls.button} ${controls.primary}`}>
+      <button type="submit" className={buttonClass("primary")}>
         Search
       </button>
     </form>

@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { CopyButton } from "@/components/CopyButton";
-import { SandboxTag } from "@/components/SandboxTag";
-import { StatusBadge, type Tone } from "@/components/StatusBadge";
+import { CopyButton, SandboxTag, StatusBadge, type Tone } from "@heitorschleder/trama";
+import { SANDBOX_GPS_DESCRIPTION } from "@/lib/sandbox";
 import { formatDateTime } from "@/lib/dates";
 import {
   applyMessage,
@@ -167,17 +166,17 @@ export function LiveTracking({
         <StatusBadge label={STATUS_LABELS[view.status] ?? view.status} tone={TONES[view.status] ?? "neutral"} />
       </div>
       <div className={styles.code}>
-        <span className="muted">Tracking code</span>
+        <span className="tr-muted">Tracking code</span>
         <code>{code}</code>
         <CopyButton value={code} label="Copy" />
       </div>
-      <p className="muted">
+      <p className="tr-muted">
         {view.items.map((item) => `${item.quantity} × ${item.title}`).join(", ")} · to {view.destination.city},{" "}
         {view.destination.state}
       </p>
 
       {/* Status changes are the news here; the badge and the timeline alone are silent to screen readers. */}
-      <p className="visually-hidden" aria-live="polite">
+      <p className="tr-visually-hidden" aria-live="polite">
         {view.status !== initial.status ? `Package from ${view.sellerName}: ${describeEvent(view.timeline.at(-1) ?? { status: view.status })}` : ""}
       </p>
       <p className={styles.connection} role="status">
@@ -192,8 +191,8 @@ export function LiveTracking({
 
       {position && (
         <p className={styles.position}>
-          <SandboxTag /> Last GPS point{" "}
-          <span className="num">
+          <SandboxTag description={SANDBOX_GPS_DESCRIPTION} /> Last GPS point{" "}
+          <span className="tr-num">
             {position.lat.toFixed(5)}, {position.lng.toFixed(5)}
           </span>
           {position.accuracyM != null && <> (±{Math.round(position.accuracyM)} m)</>}, recorded{" "}
@@ -205,7 +204,7 @@ export function LiveTracking({
         {timeline.map((event) => (
           <li key={`${event.status}-${event.at}`}>
             <span>{describeEvent(event)}</span>
-            <time dateTime={event.at} className="muted">
+            <time dateTime={event.at} className="tr-muted">
               {formatDateTime(event.at, { timeZone })}
             </time>
           </li>

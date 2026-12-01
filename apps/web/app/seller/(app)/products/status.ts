@@ -1,4 +1,4 @@
-import type { Tone } from "@/components/StatusBadge";
+import type { Tone } from "@heitorschleder/trama";
 import type { ProductStatus } from "@/lib/types";
 
 export const STATUS_LABELS: Record<ProductStatus, { label: string; tone: Tone; help: string }> = {

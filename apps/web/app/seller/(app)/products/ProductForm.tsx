@@ -1,9 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { Notice } from "@/components/Notice";
-import { SubmitButton } from "@/components/SubmitButton";
-import controls from "@/components/controls.module.css";
+import { Notice, SubmitButton } from "@heitorschleder/trama";
 import type { ProductField } from "@/lib/product-form";
 import { STATUSES } from "@/lib/product-form";
 import type { Category } from "@/lib/types";
@@ -33,7 +31,7 @@ export function ProductForm(props: Props) {
   });
   const error = (name: ProductField) =>
     state.errors[name] && (
-      <span id={`${name}-error`} className={controls.fieldError}>
+      <span id={`${name}-error`} className="tr-field__error">
         {state.errors[name]}
       </span>
     );
@@ -44,43 +42,43 @@ export function ProductForm(props: Props) {
       <div key={state.revision ?? 0} className={styles.fields}>
 
         {props.mode === "create" ? (
-          <div className={controls.field}>
-            <label htmlFor="sku" className={controls.label}>
+          <div className="tr-field">
+            <label htmlFor="sku" className="tr-field__label">
               SKU
             </label>
-            <input {...fieldProps("sku")} className={`${controls.input} mono`} maxLength={64} spellCheck={false} />
-            <span className={controls.hint}>Your own code for this product. It cannot change later.</span>
+            <input {...fieldProps("sku")} className="tr-input tr-mono" maxLength={64} spellCheck={false} />
+            <span className="tr-field__hint">Your own code for this product. It cannot change later.</span>
             {error("sku")}
           </div>
         ) : (
-          <div className={controls.field}>
-            <span className={controls.label}>SKU</span>
-            <span className="mono">{props.initial.sku}</span>
+          <div className="tr-field">
+            <span className="tr-field__label">SKU</span>
+            <span className="tr-mono">{props.initial.sku}</span>
           </div>
         )}
 
-        <div className={controls.field}>
-          <label htmlFor="title" className={controls.label}>
+        <div className="tr-field">
+          <label htmlFor="title" className="tr-field__label">
             Title
           </label>
-          <input {...fieldProps("title")} className={controls.input} maxLength={120} />
+          <input {...fieldProps("title")} className="tr-input" maxLength={120} />
           {error("title")}
         </div>
 
-        <div className={controls.field}>
-          <label htmlFor="description" className={controls.label}>
-            Description <span className="muted">(optional)</span>
+        <div className="tr-field">
+          <label htmlFor="description" className="tr-field__label">
+            Description <span className="tr-muted">(optional)</span>
           </label>
-          <textarea {...fieldProps("description")} rows={6} maxLength={5000} className={`${controls.input} ${styles.textarea}`} />
+          <textarea {...fieldProps("description")} rows={6} maxLength={5000} className={`tr-input ${styles.textarea}`} />
           {error("description")}
         </div>
 
         <div className={styles.row}>
-          <div className={controls.field}>
-            <label htmlFor="categorySlug" className={controls.label}>
+          <div className="tr-field">
+            <label htmlFor="categorySlug" className="tr-field__label">
               Category
             </label>
-            <select {...fieldProps("categorySlug")} className={controls.input}>
+            <select {...fieldProps("categorySlug")} className="tr-input">
               <option value="">Choose…</option>
               {props.categories.map((category) => (
                 <option key={category.slug} value={category.slug}>
@@ -90,18 +88,18 @@ export function ProductForm(props: Props) {
             </select>
             {error("categorySlug")}
           </div>
-          <div className={controls.field}>
-            <label htmlFor="price" className={controls.label}>
+          <div className="tr-field">
+            <label htmlFor="price" className="tr-field__label">
               Price (R$)
             </label>
-            <input {...fieldProps("price")} inputMode="decimal" className={`${controls.input} num`} />
+            <input {...fieldProps("price")} inputMode="decimal" className="tr-input tr-num" />
             {error("price")}
           </div>
-          <div className={controls.field}>
-            <label htmlFor="status" className={controls.label}>
+          <div className="tr-field">
+            <label htmlFor="status" className="tr-field__label">
               Status
             </label>
-            <select {...fieldProps("status")} className={controls.input}>
+            <select {...fieldProps("status")} className="tr-input">
               {STATUSES.map((status) => (
                 <option key={status} value={status}>
                   {STATUS_LABELS[status].label}
@@ -111,7 +109,7 @@ export function ProductForm(props: Props) {
             {error("status")}
           </div>
         </div>
-        <p className={controls.hint}>
+        <p className="tr-field__hint">
           Draft: {STATUS_LABELS.DRAFT.help} Active: {STATUS_LABELS.ACTIVE.help} Archived: {STATUS_LABELS.ARCHIVED.help}
         </p>
 

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
-import { SandboxTag } from "@/components/SandboxTag";
+import { SandboxTag } from "@heitorschleder/trama";
+import { SANDBOX_DESCRIPTION } from "@/lib/sandbox";
 import { currentCart } from "@/lib/cart-cookie";
 import { HeaderSearch } from "./HeaderSearch";
 import styles from "./shop.module.css";
@@ -26,7 +27,7 @@ export default async function ShopLayout({ children }: { children: ReactNode }) 
             <Link href="/" className={styles.brandLink}>
               Balaio
             </Link>
-            <SandboxTag />
+            <SandboxTag description={SANDBOX_DESCRIPTION} />
           </div>
           <Suspense fallback={<HeaderSearch.Fallback />}>
             <HeaderSearch />
@@ -37,7 +38,7 @@ export default async function ShopLayout({ children }: { children: ReactNode }) 
               {units ? (
                 <span className={styles.count}>
                   ({units}
-                  <span className="visually-hidden"> {units === 1 ? "item" : "items"}</span>)
+                  <span className="tr-visually-hidden"> {units === 1 ? "item" : "items"}</span>)
                 </span>
               ) : null}
             </Link>

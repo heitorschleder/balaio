@@ -1,9 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { Notice } from "@/components/Notice";
-import { SubmitButton } from "@/components/SubmitButton";
-import controls from "@/components/controls.module.css";
+import { Notice, SubmitButton } from "@heitorschleder/trama";
 import { STATES } from "@/lib/address";
 import { checkout, type CheckoutField, type CheckoutState } from "./actions";
 import styles from "./cart.module.css";
@@ -24,8 +22,8 @@ export function CheckoutForm({ blocked }: { blocked: boolean }) {
   const [state, action] = useActionState(checkout, INITIAL);
 
   const input = ({ name, label, maxLength, autoComplete, required = true, inputMode, type }: TextField) => (
-    <div className={controls.field}>
-      <label htmlFor={name} className={controls.label}>
+    <div className="tr-field">
+      <label htmlFor={name} className="tr-field__label">
         {label}
       </label>
       <input
@@ -37,7 +35,7 @@ export function CheckoutForm({ blocked }: { blocked: boolean }) {
         required={required}
         maxLength={maxLength}
         defaultValue={state.fields[name] ?? ""}
-        className={controls.input}
+        className="tr-input"
       />
     </div>
   );
@@ -45,7 +43,7 @@ export function CheckoutForm({ blocked }: { blocked: boolean }) {
   return (
     <form action={action} className={styles.checkout} aria-labelledby="checkout-title">
       <h2 id="checkout-title">Checkout</h2>
-      <p className="muted">Placing the order holds the items for 15 minutes while you pay.</p>
+      <p className="tr-muted">Placing the order holds the items for 15 minutes while you pay.</p>
       <div key={state.revision ?? 0} className={styles.checkoutFields}>
         {input({ name: "name", label: "Full name", maxLength: 120, autoComplete: "name" })}
         {input({ name: "email", label: "Email", maxLength: 254, autoComplete: "email", type: "email" })}
@@ -53,8 +51,8 @@ export function CheckoutForm({ blocked }: { blocked: boolean }) {
           <legend className={styles.legend}>Delivery address</legend>
           <div className={styles.pair}>
             {input({ name: "postalCode", label: "CEP", maxLength: 9, autoComplete: "postal-code", inputMode: "numeric" })}
-            <div className={controls.field}>
-              <label htmlFor="state" className={controls.label}>
+            <div className="tr-field">
+              <label htmlFor="state" className="tr-field__label">
                 State
               </label>
               <select
@@ -63,7 +61,7 @@ export function CheckoutForm({ blocked }: { blocked: boolean }) {
                 required
                 autoComplete="address-level1"
                 defaultValue={state.fields.state ?? ""}
-                className={controls.input}
+                className="tr-input"
               >
                 <option value="">Choose…</option>
                 {STATES.map((code) => (
@@ -85,7 +83,7 @@ export function CheckoutForm({ blocked }: { blocked: boolean }) {
       </div>
       {state.error && <Notice tone="error">{state.error}</Notice>}
       {blocked ? (
-        <p className={controls.hint}>Remove the products no longer for sale to place the order.</p>
+        <p className="tr-field__hint">Remove the products no longer for sale to place the order.</p>
       ) : (
         <div>
           <SubmitButton pendingLabel="Placing order…">Place order</SubmitButton>

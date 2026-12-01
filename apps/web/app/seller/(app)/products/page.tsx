@@ -1,9 +1,5 @@
 import Link from "next/link";
-import { EmptyState } from "@/components/EmptyState";
-import { PageHeader } from "@/components/PageHeader";
-import { StatusBadge } from "@/components/StatusBadge";
-import controls from "@/components/controls.module.css";
-import table from "@/components/table.module.css";
+import { buttonClass, EmptyState, PageHeader, StatusBadge } from "@heitorschleder/trama";
 import { categories as getCategories } from "@/lib/catalog";
 import { formatDateTime } from "@/lib/dates";
 import { formatMinor } from "@/lib/money";
@@ -45,7 +41,7 @@ export default async function SellerProductsPage({ searchParams }: Props) {
   return (
     <>
       <PageHeader title="Products">
-        <Link href="/seller/products/new" className={`${controls.button} ${controls.primary}`}>
+        <Link href="/seller/products/new" className={buttonClass("primary")}>
           New product
         </Link>
       </PageHeader>
@@ -77,8 +73,8 @@ export default async function SellerProductsPage({ searchParams }: Props) {
           </EmptyState>
         )
       ) : (
-        <div className={table.wrap}>
-          <table className={table.table}>
+        <div className="tr-table-wrap">
+          <table className="tr-table">
             <thead>
               <tr>
                 <th scope="col" className={styles.wide}>
@@ -88,7 +84,7 @@ export default async function SellerProductsPage({ searchParams }: Props) {
                 <th scope="col" className={styles.wide}>
                   Category
                 </th>
-                <th scope="col" className={table.num}>
+                <th scope="col" className="tr-num">
                   Price
                 </th>
                 <th scope="col">Status</th>
@@ -100,18 +96,18 @@ export default async function SellerProductsPage({ searchParams }: Props) {
             <tbody>
               {items.map((product) => (
                 <tr key={product.id}>
-                  <td className={`mono ${table.nowrap} ${styles.wide}`}>{product.sku}</td>
-                  <td className={table.truncate}>
+                  <td className={`tr-mono nowrap ${styles.wide}`}>{product.sku}</td>
+                  <td className="tr-truncate">
                     <Link href={`/seller/products/${product.id}`} title={product.title}>
                       {product.title}
                     </Link>
                   </td>
-                  <td className={`${table.nowrap} ${styles.wide}`}>{categoryNames.get(product.categorySlug) ?? product.categorySlug}</td>
-                  <td className={`${table.num} num`}>{formatMinor(product.priceMinor, product.currency)}</td>
+                  <td className={`nowrap ${styles.wide}`}>{categoryNames.get(product.categorySlug) ?? product.categorySlug}</td>
+                  <td className="tr-num">{formatMinor(product.priceMinor, product.currency)}</td>
                   <td>
                     <StatusBadge {...STATUS_LABELS[product.status]} />
                   </td>
-                  <td className={`muted ${table.nowrap} ${styles.wide}`}>{formatDateTime(product.updatedAt)}</td>
+                  <td className={`tr-muted nowrap ${styles.wide}`}>{formatDateTime(product.updatedAt)}</td>
                 </tr>
               ))}
             </tbody>
@@ -120,9 +116,9 @@ export default async function SellerProductsPage({ searchParams }: Props) {
       )}
 
       {(page > 1 || hasNext) && (
-        <nav className={table.pager} aria-label="Pages">
+        <nav className="tr-pager" aria-label="Pages">
           {page > 1 ? <Link href={listUrl(status, page - 1)}>← Previous</Link> : <span />}
-          <span className="muted">Page {page}</span>
+          <span className="tr-muted">Page {page}</span>
           {hasNext ? <Link href={listUrl(status, page + 1)}>Next →</Link> : <span />}
         </nav>
       )}

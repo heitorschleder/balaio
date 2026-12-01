@@ -1,8 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { SubmitButton } from "@/components/SubmitButton";
-import controls from "@/components/controls.module.css";
+import { SubmitButton } from "@heitorschleder/trama";
 import { IDLE } from "@/lib/action-result";
 import { MAX_QUANTITY } from "@/lib/cart";
 import { removeLine, setQuantity } from "./actions";
@@ -29,10 +28,10 @@ export function CartLineControls({
     <div className={styles.controls}>
       {available ? (
         <form action={updateAction} className={styles.inlineForm}>
-          <label htmlFor={selectId} className="visually-hidden">
+          <label htmlFor={selectId} className="tr-visually-hidden">
             Quantity of {label}
           </label>
-          <select key={quantity} id={selectId} name="quantity" defaultValue={quantity} className={controls.input}>
+          <select key={quantity} id={selectId} name="quantity" defaultValue={quantity} className="tr-input">
             {Array.from({ length: MAX_QUANTITY }, (_, i) => i + 1).map((n) => (
               <option key={n} value={n}>
                 {n}
@@ -44,7 +43,7 @@ export function CartLineControls({
           </SubmitButton>
         </form>
       ) : (
-        <span className="num">{quantity}</span>
+        <span className="tr-num">{quantity}</span>
       )}
       <form action={removeAction}>
         <SubmitButton variant="secondary" pendingLabel="Removing…" ariaLabel={`Remove ${label}`}>
@@ -52,7 +51,7 @@ export function CartLineControls({
         </SubmitButton>
       </form>
       {error?.status === "error" && (
-        <p className={controls.fieldError} role="alert">
+        <p className="tr-field__error" role="alert">
           {error.message}
         </p>
       )}

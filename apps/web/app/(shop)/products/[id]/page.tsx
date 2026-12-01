@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { PageHeader } from "@/components/PageHeader";
+import { PageHeader } from "@heitorschleder/trama";
 import { product as getProduct } from "@/lib/catalog";
 import { ApiError } from "@/lib/http";
 import { formatMinor } from "@/lib/money";
@@ -27,7 +27,7 @@ export default async function ProductPage({ params }: Props) {
   const product = await load((await params).id);
   return (
     <>
-      <PageHeader title={product.title} back={{ href: "/", label: "All products" }} />
+      <PageHeader title={product.title} linkAs={Link} back={{ href: "/", label: "All products" }} />
       <div className={styles.layout}>
         <section className={styles.details} aria-label="Product details">
           <dl className={styles.facts}>
@@ -40,16 +40,16 @@ export default async function ProductPage({ params }: Props) {
               <Link href={`/?category=${encodeURIComponent(product.category.slug)}`}>{product.category.name}</Link>
             </dd>
             <dt>SKU</dt>
-            <dd className="mono">{product.sku}</dd>
+            <dd className="tr-mono">{product.sku}</dd>
           </dl>
           {product.description ? (
             <p className={styles.description}>{product.description}</p>
           ) : (
-            <p className="muted">The seller has not written a description.</p>
+            <p className="tr-muted">The seller has not written a description.</p>
           )}
         </section>
         <aside className={styles.buy} aria-label="Buy">
-          <p className={`num ${styles.price}`}>{formatMinor(product.priceMinor, product.currency)}</p>
+          <p className={`tr-num ${styles.price}`}>{formatMinor(product.priceMinor, product.currency)}</p>
           <AddToCartForm productId={product.id} />
         </aside>
       </div>

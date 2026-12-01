@@ -1,7 +1,8 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { buttonClass } from "@heitorschleder/trama";
+import { buttonClass, Icon } from "@heitorschleder/trama";
+import { Search } from "lucide-react";
 import styles from "./shop.module.css";
 
 function SearchForm({ q }: { q: string }) {
@@ -10,16 +11,19 @@ function SearchForm({ q }: { q: string }) {
       <label htmlFor="header-q" className="tr-visually-hidden">
         Search products
       </label>
-      <input
-        key={q}
-        id="header-q"
-        name="q"
-        type="search"
-        defaultValue={q}
-        placeholder="Search products"
-        maxLength={200}
-        className={`tr-input ${styles.searchInput}`}
-      />
+      <div className={styles.searchField}>
+        <Icon icon={Search} className={styles.searchIcon} />
+        <input
+          key={q}
+          id="header-q"
+          name="q"
+          type="search"
+          defaultValue={q}
+          placeholder="Search products"
+          maxLength={200}
+          className={`tr-input ${styles.searchInput}`}
+        />
+      </div>
       <button type="submit" className={buttonClass("primary")}>
         Search
       </button>

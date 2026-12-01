@@ -11,6 +11,12 @@ export interface SellerSummary {
   name: string;
 }
 
+/** A product photo the catalog serves under /media/ (proxied by app/media). */
+export interface ProductImage {
+  url: string;
+  alt: string;
+}
+
 export interface SearchItem {
   id: string;
   title: string;
@@ -18,6 +24,8 @@ export interface SearchItem {
   currency: string;
   category: Category;
   seller: SellerSummary;
+  /** The main photo, or null when the product has none. */
+  image: ProductImage | null;
 }
 
 export interface FacetValue {
@@ -43,6 +51,8 @@ export interface PublicProduct {
   priceMinor: number;
   currency: string;
   seller: SellerSummary;
+  /** In display order; empty when the seller has added none. */
+  images: ProductImage[];
   updatedAt: string;
 }
 
@@ -70,6 +80,13 @@ export interface SellerProduct {
   version: number;
   createdAt: string;
   updatedAt: string;
+}
+
+/** GET /seller/products/summary: the seller's products by status. */
+export interface SellerProductSummary {
+  active: number;
+  draft: number;
+  archived: number;
 }
 
 export interface SellerProductPage {

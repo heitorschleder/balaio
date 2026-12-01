@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
-import { SandboxTag } from "@heitorschleder/trama";
-import { SANDBOX_DESCRIPTION } from "@/lib/sandbox";
+import { Icon, SandboxTag } from "@heitorschleder/trama";
+import { ShoppingCart, Store } from "lucide-react";
+import { BalaioMark } from "@/components/BalaioMark";
 import { currentCart } from "@/lib/cart-cookie";
+import { SANDBOX_DESCRIPTION } from "@/lib/sandbox";
 import { HeaderSearch } from "./HeaderSearch";
 import styles from "./shop.module.css";
 
@@ -19,12 +21,14 @@ async function cartUnits(): Promise<number | null> {
 
 export default async function ShopLayout({ children }: { children: ReactNode }) {
   const units = await cartUnits();
+  const itemsText = units === 1 ? "1 item" : `${units} items`;
   return (
     <div className={styles.shell}>
       <header className={styles.header}>
         <div className={styles.bar}>
           <div className={styles.brand}>
             <Link href="/" className={styles.brandLink}>
+              <BalaioMark />
               Balaio
             </Link>
             <SandboxTag description={SANDBOX_DESCRIPTION} />
@@ -34,16 +38,20 @@ export default async function ShopLayout({ children }: { children: ReactNode }) 
           </Suspense>
           <nav aria-label="Main" className={styles.nav}>
             <Link href="/cart" className={styles.navLink}>
-              Cart
-              {units ? (
-                <span className={styles.count}>
-                  ({units}
-                  <span className="tr-visually-hidden"> {units === 1 ? "item" : "items"}</span>)
-                </span>
-              ) : null}
+              <span className={styles.cartIcon}>
+                <Icon icon={ShoppingCart} size="lg" />
+                {units ? (
+                  <span className={styles.count} aria-hidden="true">
+                    {units > 99 ? "99+" : units}
+                  </span>
+                ) : null}
+              </span>
+              <span className={styles.navLabel}>Cart</span>
+              {units ? <span className="tr-visually-hidden">, {itemsText}</span> : null}
             </Link>
             <Link href="/seller" className={styles.navLink}>
-              Seller dashboard
+              <Icon icon={Store} size="lg" />
+              <span className={styles.navLabel}>Seller dashboard</span>
             </Link>
           </nav>
         </div>

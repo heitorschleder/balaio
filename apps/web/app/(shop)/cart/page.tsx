@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { EmptyState, Notice, PageHeader } from "@heitorschleder/trama";
+import { ShoppingCart } from "lucide-react";
+import { CheckoutSteps } from "@/components/CheckoutSteps";
 import type { CartState } from "@/lib/cart";
 import { currentCart } from "@/lib/cart-cookie";
 import { ApiError } from "@/lib/http";
@@ -40,7 +42,7 @@ export default async function CartPage() {
     return (
       <>
         <PageHeader title="Cart" />
-        <EmptyState title="Your cart is empty">
+        <EmptyState icon={ShoppingCart} title="Your cart is empty">
           <Link href="/">Search the catalog</Link> and add products from their pages.
         </EmptyState>
       </>
@@ -54,6 +56,7 @@ export default async function CartPage() {
   return (
     <>
       <PageHeader title="Cart" description={units === 1 ? "1 item" : `${units} items`} />
+      <CheckoutSteps current="address" />
       <div className={styles.layout}>
         <div className="tr-table-wrap">
           <table className={`tr-table ${styles.cartTable}`}>

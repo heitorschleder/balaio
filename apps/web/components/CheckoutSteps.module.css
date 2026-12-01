@@ -1,0 +1,75 @@
+.steps {
+  display: flex;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-5);
+  padding: 0;
+  list-style: none;
+  counter-reset: none;
+}
+
+.step {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+/* A line between steps, filled up to the current one. */
+.step:not(:last-child)::after {
+  content: "";
+  flex: 1;
+  height: 2px;
+  min-width: var(--space-2);
+  background: var(--color-border);
+}
+
+.done:not(:last-child)::after {
+  background: var(--color-accent);
+}
+
+.marker {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-full);
+  background: var(--color-surface);
+}
+
+.done .marker {
+  border-color: var(--color-accent);
+  background: var(--color-accent-subtle);
+  color: var(--color-accent);
+}
+
+.current {
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+}
+
+.current .marker {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-text-inverse);
+}
+
+.label {
+  white-space: nowrap;
+}
+
+/* Phones: the current step keeps its label; the others show only their icon. */
+@media (max-width: 520px) {
+  .step:not(.current) .label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+}

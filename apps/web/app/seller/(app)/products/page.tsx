@@ -1,10 +1,11 @@
 import Link from "next/link";
-import { buttonClass, EmptyState, PageHeader, StatusBadge } from "@heitorschleder/trama";
+import { buttonClass, EmptyState, Icon, Notice, PageHeader, StatCard, StatusBadge } from "@heitorschleder/trama";
+import { Archive, CircleCheck, FilePen, PackagePlus, PackageSearch, Plus } from "lucide-react";
 import { categories as getCategories } from "@/lib/catalog";
 import { formatDateTime } from "@/lib/dates";
 import { formatMinor } from "@/lib/money";
 import { STATUSES } from "@/lib/product-form";
-import { sellerApi } from "@/lib/seller-api";
+import { loadSellerSummary, sellerApi } from "@/lib/seller-api";
 import type { ProductStatus, SellerProductPage } from "@/lib/types";
 import styles from "./products.module.css";
 import { STATUS_LABELS } from "./status";
@@ -29,9 +30,10 @@ export default async function SellerProductsPage({ searchParams }: Props) {
   const requested = Number(raw.page);
   const page = Number.isInteger(requested) && requested >= 1 ? requested : 1;
 
-  const [{ data }, categories] = await Promise.all([
+  const [{ data }, categories, summary] = await Promise.all([
     sellerApi<SellerProductPage>(`/seller/products?${pagedQuery(page, status)}`),
     getCategories(),
+    loadSellerSummary(),
   ]);
   const categoryNames = new Map(categories.map((category) => [category.slug, category.name]));
   const items = data.items;
@@ -42,9 +44,22 @@ export default async function SellerProductsPage({ searchParams }: Props) {
     <>
       <PageHeader title="Products">
         <Link href="/seller/products/new" className={buttonClass("primary")}>
+          <Icon icon={Plus} />
           New product
         </Link>
       </PageHeader>
+
+      {summary ? (
+        <div className={`tr-stat-row ${styles.summary}`}>
+          <StatCard label="Active" value={summary.active} icon={CircleCheck} />
+          <StatCard label="Drafts" value={summary.draft} icon={FilePen} />
+          <StatCard label="Archived" value={summary.archived} icon={Archive} />
+        </div>
+      ) : (
+        <div className={styles.summary}>
+          <Notice tone="error">Your product counts could not be loaded. The list below is still current.</Notice>
+        </div>
+      )}
 
       <nav className={styles.filters} aria-label="Filter by status">
         <Link href={listUrl(undefined, 1)} className={styles.filter} aria-current={status ? undefined : "page"}>
@@ -59,15 +74,15 @@ export default async function SellerProductsPage({ searchParams }: Props) {
 
       {items.length === 0 ? (
         page > 1 ? (
-          <EmptyState title="No more products">
+          <EmptyState icon={PackageSearch} title="No more products">
             <Link href={listUrl(status, 1)}>Go back to the first page</Link>.
           </EmptyState>
         ) : status ? (
-          <EmptyState title={`No ${STATUS_LABELS[status].label.toLowerCase()} products`}>
+          <EmptyState icon={STATUS_LABELS[status].icon} title={`No ${STATUS_LABELS[status].label.toLowerCase()} products`}>
             {STATUS_LABELS[status].help} <Link href={listUrl(undefined, 1)}>Show all products</Link>.
           </EmptyState>
         ) : (
-          <EmptyState title="You have no products yet">
+          <EmptyState icon={PackagePlus} title="You have no products yet">
             <Link href="/seller/products/new">Create your first product</Link>. It starts as a draft until you set it to
             Active.
           </EmptyState>
@@ -105,7 +120,7 @@ export default async function SellerProductsPage({ searchParams }: Props) {
                   <td className={`nowrap ${styles.wide}`}>{categoryNames.get(product.categorySlug) ?? product.categorySlug}</td>
                   <td className="tr-num">{formatMinor(product.priceMinor, product.currency)}</td>
                   <td>
-                    <StatusBadge {...STATUS_LABELS[product.status]} />
+                    <StatusBadge label={STATUS_LABELS[product.status].label} tone={STATUS_LABELS[product.status].tone} icon={STATUS_LABELS[product.status].icon} />
                   </td>
                   <td className={`tr-muted nowrap ${styles.wide}`}>{formatDateTime(product.updatedAt)}</td>
                 </tr>

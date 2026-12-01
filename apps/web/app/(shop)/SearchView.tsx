@@ -1,11 +1,15 @@
 import Link from "next/link";
-import { buttonClass, EmptyState, Notice } from "@heitorschleder/trama";
-import { search } from "@/lib/catalog";
+import { buttonClass, EmptyState, Icon, Notice } from "@heitorschleder/trama";
+import { ChevronLeft, ChevronRight, LayoutGrid, SearchX, X } from "lucide-react";
+import { ProductImage } from "@/components/ProductImage";
+import { categories as getCategories, search } from "@/lib/catalog";
+import { categoryIcon } from "@/lib/categories";
 import { ApiError } from "@/lib/http";
+import { isSampleImage } from "@/lib/media";
 import { formatMinor } from "@/lib/money";
 import { problemMessage } from "@/lib/problems";
 import { MAX_PAGE, PAGE_SIZE, type Sort, type StoreQuery, toSearchUrl } from "@/lib/search-params";
-import type { FacetValue, SearchResult } from "@/lib/types";
+import type { Category, FacetValue, SearchResult } from "@/lib/types";
 import styles from "./search.module.css";
 
 const SORT_LABELS: Record<Sort, string> = {
@@ -29,8 +33,9 @@ export async function SearchView({
   fixedSeller?: string;
 }) {
   let result: SearchResult;
+  let categories: Category[];
   try {
-    result = await search(fixedSeller ? { ...query, seller: fixedSeller } : query);
+    [result, categories] = await Promise.all([search(fixedSeller ? { ...query, seller: fixedSeller } : query), getCategories()]);
   } catch (error) {
     if (error instanceof ApiError) return <Notice tone="error">{problemMessage(error)}</Notice>;
     throw error;
@@ -44,6 +49,8 @@ export async function SearchView({
   const sorts: Sort[] = query.q ? ["relevance", "price_asc", "price_desc", "newest"] : ["newest", "price_asc", "price_desc"];
 
   return (
+    <>
+    <CategoryNav categories={categories} active={query.category} url={(slug) => url({ category: slug })} />
     <div className={styles.layout}>
       <aside className={styles.filters} aria-label="Filters">
         <Facet title="Category" values={result.facets.categories} active={query.category} url={(slug) => url({ category: slug })} />
@@ -97,7 +104,7 @@ export async function SearchView({
         </div>
 
         {result.items.length === 0 ? (
-          <EmptyState title={query.q ? `No products match “${query.q}”` : "No products here yet"}>
+          <EmptyState icon={SearchX} title={query.q ? `No products match “${query.q}”` : "No products here yet"}>
             {filtered ? (
               <>
                 Some filters are on. <Link href={toSearchUrl({ q: query.q, page: 1 }, {}, basePath)}>Clear the filters</Link> to
@@ -110,24 +117,28 @@ export async function SearchView({
             )}
           </EmptyState>
         ) : (
-          <ol className={styles.list}>
+          <ol className={styles.grid}>
             {result.items.map((item) => (
-              <li key={item.id} className={styles.item}>
-                <div className={styles.itemMain}>
-                  <Link href={`/products/${item.id}`} className={styles.itemTitle}>
+              <li key={item.id} className={styles.card}>
+                <ProductImage image={item.image} category={item.category} size="card" />
+                <div className={styles.cardBody}>
+                  <Link href={`/products/${item.id}`} className={styles.cardTitle}>
                     {item.title}
                   </Link>
-                  <p className={styles.itemMeta}>
-                    <Link href={url({ category: item.category.slug })}>{item.category.name}</Link>
-                    {!fixedSeller && (
-                      <>
-                        {" · "}
-                        <Link href={`/sellers/${item.seller.slug}`}>{item.seller.name}</Link>
-                      </>
-                    )}
+                  <p className={styles.cardMeta}>
+                    <Link href={url({ category: item.category.slug })} className={styles.cardCategory}>
+                      <Icon icon={categoryIcon(item.category.slug)} size="sm" />
+                      {item.category.name}
+                    </Link>
+                    {!fixedSeller && <Link href={`/sellers/${item.seller.slug}`}>{item.seller.name}</Link>}
                   </p>
+                  <p className={`tr-num ${styles.price}`}>{formatMinor(item.priceMinor, item.currency)}</p>
                 </div>
-                <span className={`tr-num ${styles.price}`}>{formatMinor(item.priceMinor, item.currency)}</span>
+                {item.image && isSampleImage(item.image.url) && (
+                  <span className={styles.sampleTag} aria-hidden="true">
+                    Sample image
+                  </span>
+                )}
               </li>
             ))}
           </ol>
@@ -135,15 +146,54 @@ export async function SearchView({
 
         {pages > 1 && (
           <nav className="tr-pager" aria-label="Pages">
-            {query.page > 1 ? <Link href={url({ page: query.page - 1 })}>← Previous</Link> : <span />}
+            {query.page > 1 ? (
+              <Link href={url({ page: query.page - 1 })} className={styles.pageLink}>
+                <Icon icon={ChevronLeft} size="sm" />
+                Previous
+              </Link>
+            ) : (
+              <span />
+            )}
             <span className="tr-muted">
               Page {query.page} of {pages}
             </span>
-            {query.page < pages ? <Link href={url({ page: query.page + 1 })}>Next →</Link> : <span />}
+            {query.page < pages ? (
+              <Link href={url({ page: query.page + 1 })} className={styles.pageLink}>
+                Next
+                <Icon icon={ChevronRight} size="sm" />
+              </Link>
+            ) : (
+              <span />
+            )}
           </nav>
         )}
       </section>
     </div>
+    </>
+  );
+}
+
+/** Every category of the catalog with its icon, above the results; "All" clears the filter. */
+function CategoryNav({ categories, active, url }: { categories: Category[]; active?: string; url: (slug: string | undefined) => string }) {
+  return (
+    <nav aria-label="Categories" className={styles.categories}>
+      <ul className={styles.categoryList}>
+        <li>
+          <Link href={url(undefined)} className={styles.category} aria-current={active ? undefined : "page"}>
+            <Icon icon={LayoutGrid} size="lg" />
+            All
+          </Link>
+        </li>
+        {categories.map((category) => (
+          <li key={category.slug}>
+            <Link href={url(category.slug)} className={styles.category} aria-current={category.slug === active ? "page" : undefined}>
+              <Icon icon={categoryIcon(category.slug)} size="lg" />
+              {category.name}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
   );
 }
 
@@ -175,7 +225,7 @@ function Facet({
                 title={selected ? `Remove the ${value.name} filter` : undefined}
               >
                 <span>{value.name}</span>
-                <span className={styles.facetCount}>{selected ? "✕" : value.count}</span>
+                <span className={styles.facetCount}>{selected ? <Icon icon={X} size="sm" /> : value.count}</span>
               </Link>
             </li>
           );

@@ -67,3 +67,7 @@
     display: none;
   }
 }
+
+.summary {
+  margin-bottom: var(--space-5);
+}

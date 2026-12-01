@@ -1,8 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { type ReactNode, Suspense } from "react";
-import { CopyButton, Notice, PageHeader, StatusBadge, type Tone } from "@heitorschleder/trama";
+import { CopyButton, type IconComponent, Notice, PageHeader, StatusBadge, type Tone } from "@heitorschleder/trama";
+import { Ban, CircleCheck, Clock, Hourglass } from "lucide-react";
+import { CheckoutSteps } from "@/components/CheckoutSteps";
 import { formatCep } from "@/lib/address";
+import { checkoutStep } from "@/lib/checkout-steps";
 import { formatDateTime, TIME_ZONE } from "@/lib/dates";
 import { ApiError } from "@/lib/http";
 import { formatMinor } from "@/lib/money";
@@ -20,11 +23,11 @@ import tracking from "./tracking.module.css";
 
 type Props = { params: Promise<{ id: string }> };
 
-const STATUS: Record<OrderStatus, { label: string; tone: Tone }> = {
-  AWAITING_PAYMENT: { label: "Awaiting payment", tone: "warning" },
-  PAYMENT_PENDING: { label: "Payment pending", tone: "info" },
-  CONFIRMED: { label: "Confirmed", tone: "success" },
-  CANCELLED: { label: "Cancelled", tone: "neutral" },
+const STATUS: Record<OrderStatus, { label: string; tone: Tone; icon: IconComponent }> = {
+  AWAITING_PAYMENT: { label: "Awaiting payment", tone: "warning", icon: Clock },
+  PAYMENT_PENDING: { label: "Payment pending", tone: "info", icon: Hourglass },
+  CONFIRMED: { label: "Confirmed", tone: "success", icon: CircleCheck },
+  CANCELLED: { label: "Cancelled", tone: "neutral", icon: Ban },
 };
 
 const DECLINE_REASONS: Record<string, string> = {
@@ -53,6 +56,7 @@ const SHIPPING_PUBLIC_URL = () => process.env.SHIPPING_PUBLIC_URL ?? "http://loc
 export default async function OrderPage({ params }: Props) {
   const order = await load((await params).id);
   const status = STATUS[order.status];
+  const step = checkoutStep(order.status);
   const pix = order.status === "PAYMENT_PENDING" ? order.payment?.pix : undefined;
 
   return (
@@ -63,9 +67,10 @@ export default async function OrderPage({ params }: Props) {
             Order <span className="tr-mono">{order.id.slice(0, 8)}</span>
           </>
         }
-        badge={<StatusBadge label={status.label} tone={status.tone} />}
+        badge={<StatusBadge {...status} />}
         description={`Placed ${formatDateTime(order.createdAt)} by ${order.buyer.name} (${order.buyer.email})`}
       />
+      {step !== "cancelled" && <CheckoutSteps current={step} />}
       <div className={styles.orderId}>
         <span className="tr-muted">Order number</span>
         <code>{order.id}</code>

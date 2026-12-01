@@ -44,7 +44,7 @@ test("checkout refuses more than the stock and keeps the cart", async ({ page, r
   await page.getByRole("button", { name: "Add to cart" }).click();
   await expect(page.getByText("Added to your cart.")).toBeVisible();
   await page.goto("/cart");
-  await expect(page.getByRole("link", { name: /Cart\s*\(2/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Cart, 2 items$/ })).toBeVisible();
   await page.getByLabel("Full name").fill("Ana Lima");
   await page.getByLabel("Email").fill("ana@example.com");
   await fillAddress(page);

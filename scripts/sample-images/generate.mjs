@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Draws the sample catalog's product images and the seed migration that links them (ADR 0013).
-// Every image is a flat drawing marked "Sample image"; none is a photo of a real product.
+// Every image is a flat drawing titled "Sample image: …" (the storefront labels it too); none is a photo
+// of a real product.
 //   node scripts/sample-images/generate.mjs
 // Reads services/catalog/src/main/resources/db/seed/R__sample_catalog.sql (ids, SKUs, titles) and writes
 //   services/catalog/src/main/resources/static/media/sample/<sku>-{1,2}.svg
@@ -142,19 +143,11 @@ function esc(text) {
 
 const FONT = `font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif"`;
 
-function sampleMark() {
-  return (
-    `<rect x="16" y="16" width="132" height="30" rx="15" fill="#ffffffcc"/>` +
-    `<text x="82" y="36" ${FONT} font-size="15" font-weight="600" fill="${INK}" text-anchor="middle">Sample image</text>`
-  );
-}
-
 function svg(body, background, title) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 480" width="480" height="480" role="img" aria-label="${esc(title)}">
 <title>${esc(title)}</title>
 <rect width="480" height="480" fill="${background}"/>
 ${body}
-${sampleMark()}
 </svg>
 `;
 }

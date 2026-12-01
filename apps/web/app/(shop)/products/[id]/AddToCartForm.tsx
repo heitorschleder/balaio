@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useActionState } from "react";
-import { Notice, SubmitButton } from "@heitorschleder/trama";
+import { Icon, Notice, SubmitButton } from "@heitorschleder/trama";
+import { ShoppingCart } from "lucide-react";
 import { IDLE } from "@/lib/action-result";
 import { MAX_QUANTITY } from "@/lib/cart";
 import { addToCart } from "../../cart/actions";
@@ -24,7 +25,10 @@ export function AddToCartForm({ productId }: { productId: string }) {
             ))}
           </select>
         </div>
-        <SubmitButton pendingLabel="Adding…">Add to cart</SubmitButton>
+        <SubmitButton pendingLabel="Adding…">
+          <Icon icon={ShoppingCart} />
+          Add to cart
+        </SubmitButton>
       </div>
       {state.status === "error" && <Notice tone="error">{state.message}</Notice>}
       {state.status === "done" && (

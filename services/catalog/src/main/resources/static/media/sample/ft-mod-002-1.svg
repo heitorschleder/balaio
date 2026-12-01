@@ -3,5 +3,4 @@
 <rect width="480" height="480" fill="#ece3e1"/>
 <ellipse cx="240" cy="400" rx="150" ry="18" fill="#00000014"/>
 <g><path stroke="#3b332a" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" fill="#8c3b3b" d="M170 130 L310 130 L310 200 L270 230 L270 390 L210 390 L210 230 L170 200 Z"/><path stroke="#3b332a" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" fill="none" d="M220 390 L220 410 M240 390 L240 410 M260 390 L260 410"/><path stroke="#3b332a" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" fill="none" d="M170 165 L310 165"/></g>
-<rect x="16" y="16" width="132" height="30" rx="15" fill="#ffffffcc"/><text x="82" y="36" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif" font-size="15" font-weight="600" fill="#3b332a" text-anchor="middle">Sample image</text>
 </svg>

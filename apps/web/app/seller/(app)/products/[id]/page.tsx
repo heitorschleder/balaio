@@ -36,7 +36,7 @@ export default async function EditProductPage({ params, searchParams }: Props) {
     <>
       <PageHeader
         title={product.title}
-        badge={<StatusBadge {...STATUS_LABELS[product.status]} />}
+        badge={<StatusBadge label={STATUS_LABELS[product.status].label} tone={STATUS_LABELS[product.status].tone} icon={STATUS_LABELS[product.status].icon} />}
         linkAs={Link} back={{ href: "/seller/products", label: "Products" }}
       />
       <p className={styles.meta}>

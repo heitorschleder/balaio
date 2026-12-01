@@ -9,6 +9,8 @@ public record Order(
         OrderStatus status,
         String buyerName,
         String buyerEmail,
+        /** 11 digits, or null when the buyer gave no CPF. */
+        String buyerTaxId,
         long totalMinor,
         String currency,
         UUID currentAttemptId,

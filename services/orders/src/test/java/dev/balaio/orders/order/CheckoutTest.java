@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import dev.balaio.orders.IntegrationTestBase;
+import dev.balaio.orders.TestCarts;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
@@ -213,5 +214,65 @@ class CheckoutTest extends IntegrationTestBase {
         var response = checkoutWith(address(noRecipient));
         assertThat(response.getStatusCode().value()).isEqualTo(201);
         assertThat(response.getBody().get("shippingAddress").get("recipient").asText()).isEqualTo("Ana Lima");
+    }
+
+    private ResponseEntity<JsonNode> checkoutAs(Map<String, Object> buyer) {
+        var coffee = CATALOG.add("Café 500 g", 4590);
+        stock(coffee.id(), 5);
+        UUID cart = newCart(api());
+        setItem(api(), cart, coffee.id(), 1);
+        return checkout(cart, Map.of("buyer", buyer, "shippingAddress", TestCarts.address()));
+    }
+
+    private String storedTaxId(ResponseEntity<JsonNode> response) {
+        return jdbc.sql("SELECT buyer_tax_id FROM customer_order WHERE id = :id")
+                .param("id", UUID.fromString(response.getBody().get("id").asText())).query(String.class).optional().orElse(null);
+    }
+
+    @Test
+    void checkoutStoresTheBuyerCpfDigitsOnly() {
+        var formatted = checkoutAs(Map.of("name", "Ana Lima", "email", "ana@example.com", "taxId", "529.982.247-25"));
+        var digits = checkoutAs(Map.of("name", "Ana Lima", "email", "ana@example.com", "taxId", "52998224725"));
+
+        assertThat(formatted.getStatusCode().value()).isEqualTo(201);
+        assertThat(storedTaxId(formatted)).isEqualTo("52998224725");
+        assertThat(storedTaxId(digits)).isEqualTo("52998224725");
+        // The CPF is kept for the invoice, not echoed back.
+        assertThat(formatted.getBody().get("buyer").has("taxId")).isFalse();
+    }
+
+    @Test
+    void checkoutWithoutCpfStillWorks() {
+        var response = checkoutAs(Map.of("name", "Ana Lima", "email", "ana@example.com"));
+
+        assertThat(response.getStatusCode().value()).isEqualTo(201);
+        assertThat(storedTaxId(response)).isNull();
+    }
+
+    @Test
+    void checkoutRejectsACpfWithWrongCheckDigits() {
+        for (String taxId : java.util.List.of("529.982.247-26", "111.111.111-11", "5299822472")) {
+            var response = checkoutAs(Map.of("name", "Ana Lima", "email", "ana@example.com", "taxId", taxId));
+
+            assertThat(response.getStatusCode().value()).as(taxId).isEqualTo(422);
+            assertThat(response.getBody().get("type").asText()).endsWith("/validation");
+            assertThat(response.getBody().get("detail").asText()).contains("buyer.taxId");
+        }
+    }
+
+    @Test
+    void checkoutSnapshotsTheProductCategory() {
+        var scarf = CATALOG.add("Cachecol", 8900, UUID.fromString("00000000-0000-4000-b000-000000000003"),
+                "Fio & Trama (sample)", "moda");
+        stock(scarf.id(), 5);
+        UUID cart = newCart(api());
+        setItem(api(), cart, scarf.id(), 1);
+
+        var response = checkout(cart, buyer());
+
+        assertThat(response.getStatusCode().value()).isEqualTo(201);
+        String category = jdbc.sql("SELECT category_slug FROM order_line WHERE order_id = :id")
+                .param("id", UUID.fromString(response.getBody().get("id").asText())).query(String.class).single();
+        assertThat(category).isEqualTo("moda");
     }
 }

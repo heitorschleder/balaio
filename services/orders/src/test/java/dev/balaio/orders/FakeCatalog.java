@@ -14,7 +14,8 @@ import java.util.concurrent.Executors;
 /** The catalog's {@code GET /products/{id}} and {@code GET /seller/me}, served from memory. */
 public final class FakeCatalog {
 
-    public record Product(UUID id, String sku, String title, long priceMinor, UUID sellerId, String sellerName) {}
+    public record Product(UUID id, String sku, String title, long priceMinor, UUID sellerId, String sellerName,
+            String categorySlug) {}
 
     public record Seller(UUID id, String slug, String name) {}
 
@@ -47,8 +48,13 @@ public final class FakeCatalog {
     }
 
     public Product add(String title, long priceMinor, UUID sellerId, String sellerName) {
+        return add(title, priceMinor, sellerId, sellerName, "cozinha");
+    }
+
+    /** {@code categorySlug} is one of the catalog's category slugs, such as {@code cafe} or {@code moda}. */
+    public Product add(String title, long priceMinor, UUID sellerId, String sellerName, String categorySlug) {
         var product = new Product(UUID.randomUUID(), "SKU-" + UUID.randomUUID().toString().substring(0, 8), title,
-                priceMinor, sellerId, sellerName);
+                priceMinor, sellerId, sellerName, categorySlug);
         products.put(product.id(), product);
         return product;
     }
@@ -127,7 +133,7 @@ public final class FakeCatalog {
                     "sku", product.sku(),
                     "title", product.title(),
                     "description", "",
-                    "category", Map.of("slug", "cozinha", "name", "Cozinha"),
+                    "category", Map.of("slug", product.categorySlug(), "name", product.categorySlug()),
                     "priceMinor", product.priceMinor(),
                     "currency", "BRL",
                     "seller", Map.of("id", product.sellerId(), "slug", "casa-aroma", "name", product.sellerName()),

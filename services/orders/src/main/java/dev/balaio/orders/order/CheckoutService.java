@@ -25,7 +25,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class CheckoutService {
 
-    public record Buyer(String name, String email) {}
+    /** @param taxId the CPF as 11 digits, or null when the buyer gave none */
+    public record Buyer(String name, String email, String taxId) {}
 
     /** @param created false when the cart had been checked out before and this is that order */
     public record Result(UUID orderId, boolean created) {}
@@ -93,7 +94,8 @@ public class CheckoutService {
                 continue;
             }
             lines.add(new OrderRepository.Line(product.id(), product.seller().id(), product.seller().name(), product.sku(),
-                    product.title(), product.priceMinor(), item.quantity()));
+                    product.title(), product.priceMinor(), item.quantity(),
+                    product.category() == null ? null : product.category().slug()));
             total = Math.addExact(total, Math.multiplyExact(product.priceMinor(), item.quantity()));
         }
         if (!short_.isEmpty()) {
@@ -101,7 +103,7 @@ public class CheckoutService {
             throw OrdersException.outOfStock("not enough stock for " + String.join("; ", short_));
         }
         Instant now = clock.instant();
-        orders.insert(new Order(orderId, cartId, OrderStatus.AWAITING_PAYMENT, buyer.name(), buyer.email(), total, "BRL",
+        orders.insert(new Order(orderId, cartId, OrderStatus.AWAITING_PAYMENT, buyer.name(), buyer.email(), buyer.taxId(), total, "BRL",
                 null, null, null, now.plus(properties.checkout().reservationTtl()), now), address, lines);
         for (var line : lines) {
             stock.reserve(orderId, line.productId(), line.quantity());

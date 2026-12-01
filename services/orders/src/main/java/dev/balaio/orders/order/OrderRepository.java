@@ -9,11 +9,12 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class OrderRepository {
 
+    /** @param categorySlug the product's catalog category at checkout; null for orders placed before M11 */
     public record Line(UUID productId, UUID sellerId, String sellerName, String sku, String title, long unitPriceMinor,
-            int quantity) {}
+            int quantity, String categorySlug) {}
 
     private static final String COLUMNS = """
-            id, cart_id, status, buyer_name, buyer_email, total_minor, currency, current_attempt_id,
+            id, cart_id, status, buyer_name, buyer_email, buyer_tax_id, total_minor, currency, current_attempt_id,
             decline_reason, cancel_reason, expires_at, created_at""";
 
     private final JdbcClient jdbc;
@@ -24,10 +25,10 @@ public class OrderRepository {
 
     public void insert(Order order, ShippingAddress address, List<Line> lines) {
         jdbc.sql("""
-                        INSERT INTO customer_order (id, cart_id, status, buyer_name, buyer_email, total_minor, currency, expires_at,
+                        INSERT INTO customer_order (id, cart_id, status, buyer_name, buyer_email, buyer_tax_id, total_minor, currency, expires_at,
                             ship_recipient, ship_street, ship_number, ship_complement, ship_district, ship_city, ship_state,
                             ship_postal_code)
-                        VALUES (:id, :cart, :status, :name, :email, :total, :currency, :expires,
+                        VALUES (:id, :cart, :status, :name, :email, :taxId, :total, :currency, :expires,
                             :recipient, :street, :number, :complement, :district, :city, :state, :postalCode)
                         """)
                 .param("recipient", address.recipient()).param("street", address.street())
@@ -35,18 +36,20 @@ public class OrderRepository {
                 .param("district", address.district()).param("city", address.city())
                 .param("state", address.state()).param("postalCode", address.postalCode())
                 .param("id", order.id()).param("cart", order.cartId()).param("status", order.status().name())
-                .param("name", order.buyerName()).param("email", order.buyerEmail())
+                .param("name", order.buyerName()).param("email", order.buyerEmail()).param("taxId", order.buyerTaxId())
                 .param("total", order.totalMinor()).param("currency", order.currency())
                 .param("expires", java.sql.Timestamp.from(order.expiresAt()))
                 .update();
         for (Line line : lines) {
             jdbc.sql("""
-                            INSERT INTO order_line (order_id, product_id, seller_id, seller_name, sku, title, unit_price_minor, quantity)
-                            VALUES (:order, :product, :seller, :sellerName, :sku, :title, :price, :quantity)
+                            INSERT INTO order_line (order_id, product_id, seller_id, seller_name, sku, title, unit_price_minor, quantity,
+                                category_slug)
+                            VALUES (:order, :product, :seller, :sellerName, :sku, :title, :price, :quantity, :category)
                             """)
                     .param("order", order.id()).param("product", line.productId()).param("seller", line.sellerId())
                     .param("sellerName", line.sellerName()).param("sku", line.sku()).param("title", line.title())
                     .param("price", line.unitPriceMinor()).param("quantity", line.quantity())
+                    .param("category", line.categorySlug())
                     .update();
         }
     }
@@ -75,7 +78,7 @@ public class OrderRepository {
 
     public List<Line> lines(UUID orderId) {
         return jdbc.sql("""
-                        SELECT product_id, seller_id, seller_name, sku, title, unit_price_minor, quantity
+                        SELECT product_id, seller_id, seller_name, sku, title, unit_price_minor, quantity, category_slug
                         FROM order_line WHERE order_id = :id ORDER BY title, product_id
                         """)
                 .param("id", orderId).query(Line.class).list();

@@ -24,6 +24,22 @@ test("search finds a published product, filters by category and opens it", async
   await expect(page.getByRole("link", { name: seller.name })).toBeVisible();
 });
 
+test("a sample product shows its photos, the seller and a category icon", async ({ page, request }) => {
+  await page.goto("/products/00000000-0000-4000-b200-000000000002");
+  const main = page.getByRole("img", { name: "Sample image: Café moído para coado 250 g" });
+  await expect(main).toBeVisible();
+  await expect(page.getByText("Sample image, drawn for the sandbox catalog.")).toBeVisible();
+  await page.getByRole("button", { name: "Show photo 2 of 2" }).click();
+  await expect(page.getByRole("img", { name: "Sample image: Café moído para coado 250 g, close-up" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Show photo 2 of 2" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("link", { name: "Casa Aroma (sample)" })).toBeVisible();
+
+  const image = await request.get("/media/sample/ca-caf-002-1.svg");
+  expect(image.status()).toBe(200);
+  expect(image.headers()["content-type"]).toContain("image/svg+xml");
+  expect((await request.get("/media/sample/..%2F..%2Fseller%2Fproducts")).status()).toBe(404);
+});
+
 test("a search with no results says how to proceed", async ({ page }) => {
   await page.goto(`/?q=${uniqueWord()}&category=cozinha`);
   await expect(page.getByText(/No products match/)).toBeVisible();

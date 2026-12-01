@@ -37,7 +37,8 @@ export default async function ShopLayout({ children }: { children: ReactNode }) 
             <HeaderSearch />
           </Suspense>
           <nav aria-label="Main" className={styles.nav}>
-            <Link href="/cart" className={styles.navLink}>
+            <Link href="/cart" className={styles.navLink} aria-label={units ? `Cart, ${itemsText}` : undefined}>
+              {/* The count is drawn on the icon; the link's aria-label says it ("Cart, 2 items"). */}
               <span className={styles.cartIcon}>
                 <Icon icon={ShoppingCart} size="lg" />
                 {units ? (
@@ -47,7 +48,6 @@ export default async function ShopLayout({ children }: { children: ReactNode }) 
                 ) : null}
               </span>
               <span className={styles.navLabel}>Cart</span>
-              {units ? <span className="tr-visually-hidden">, {itemsText}</span> : null}
             </Link>
             <Link href="/seller" className={styles.navLink}>
               <Icon icon={Store} size="lg" />

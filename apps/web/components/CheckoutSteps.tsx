@@ -18,8 +18,10 @@ export function CheckoutSteps({ current }: { current: CheckoutStepKey }) {
             <span className={styles.marker}>
               <Icon icon={state === "done" ? Check : ICONS[step.key]} size="sm" />
             </span>
-            <span className={styles.label}>{step.label}</span>
-            <span className="tr-visually-hidden">, {STATE_TEXT[state]}</span>
+            <span className={styles.label} aria-hidden="true">
+              {step.label}
+            </span>
+            <span className="tr-visually-hidden">{`${step.label}, ${STATE_TEXT[state]}`}</span>
           </li>
         );
       })}

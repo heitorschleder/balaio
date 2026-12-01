@@ -189,12 +189,17 @@ services:
     environment:
       CATALOG_URL: http://catalog:8080
       ORDERS_URL: http://orders:8080
+      SHIPPING_URL: http://shipping:8080
+      # Where the shopper's browser opens the live tracking socket (ADR 0011).
+      SHIPPING_PUBLIC_URL: ${SHIPPING_PUBLIC_URL:-http://localhost:${SHIPPING_PORT:-8422}}
     ports:
       - "127.0.0.1:${WEB_PORT:-8423}:3000"
     depends_on:
       catalog:
         condition: service_healthy
       orders:
+        condition: service_healthy
+      shipping:
         condition: service_healthy
 
 volumes:

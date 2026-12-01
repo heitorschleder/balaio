@@ -139,6 +139,8 @@ export interface OrderView {
   declineReason?: string;
   cancelReason?: string;
   payment?: OrderPayment;
+  /** Absent only on orders placed before addresses were required. */
+  shippingAddress?: DeliveryAddress;
   createdAt: string;
 }
 
@@ -151,4 +153,40 @@ export interface ShippingAddress {
   district: string;
   city: string;
   state: string;
+}
+
+/** The address as the orders service stores it: CEP as 8 digits, recipient defaulted to the buyer. */
+export interface DeliveryAddress extends ShippingAddress {
+  recipient: string;
+}
+
+/** A seller package's status in the shipping service (ADR 0009). */
+export type ShipmentStatus = "READY_FOR_PICKUP" | "ASSIGNED" | "PICKED_UP" | "DELIVERED" | "DELIVERY_FAILED";
+
+/** GET /orders/{id}/shipments in the shipping service. */
+export interface OrderShipment {
+  trackingCode: string;
+  sellerName: string;
+  status: ShipmentStatus;
+}
+
+/** A GPS point the courier app recorded (sandbox GPS). */
+export interface TrackingPosition {
+  lat: number;
+  lng: number;
+  accuracyM?: number;
+  recordedAt: string;
+}
+
+/** GET /tracking/{code}: the public view of one package. No street, number or recipient. */
+export interface TrackingView {
+  trackingCode: string;
+  status: ShipmentStatus;
+  sellerName: string;
+  destination: { city: string; state: string };
+  items: { title: string; quantity: number }[];
+  timeline: { status: ShipmentStatus; note?: string; at: string }[];
+  /** Only while the package is PICKED_UP. */
+  currentPosition?: TrackingPosition;
+  updatedAt: string;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseAddress } from "./address";
+import { formatCep, parseAddress } from "./address";
 
 function form(fields: Record<string, string>): FormData {
   const data = new FormData();
@@ -65,5 +65,12 @@ describe("parseAddress", () => {
       ok: false,
       error: "Use at most 80 characters in the complement.",
     });
+  });
+});
+
+describe("formatCep", () => {
+  it("shows the stored 8 digits with the hyphen", () => {
+    expect(formatCep("80010000")).toBe("80010-000");
+    expect(formatCep("80010-000")).toBe("80010-000");
   });
 });

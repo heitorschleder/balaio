@@ -1,31 +1,24 @@
 import { expect, test } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { statSync } from "node:fs";
-import { CATALOG_URL, ORDERS_URL, vintemIsUp } from "../e2e/sandbox";
+import {
+  CATALOG_URL,
+  claimPackageOf,
+  courierStep,
+  createCourier,
+  freshApprovedCard,
+  ORDERS_URL,
+  sendPosition,
+  vintemIsUp,
+} from "../e2e/sandbox";
 import { hold, saveGif } from "./record";
-
-/**
- * A Luhn-valid card number Vintém's sandbox approves, new on every run. Vintém's antifraud counts a
- * card's uses across runs (card_velocity), so a shared test card would be declined on later recordings.
- */
-function freshApprovedCard(): string {
-  const digits = [4, 2, ...Array.from({ length: 13 }, () => Math.floor(Math.random() * 10))];
-  digits[14] = 1; // never ends in 0005 or 0051, the sandbox's decline numbers
-  let sum = 0;
-  for (let i = 0; i < 15; i++) {
-    const fromRight = 15 - i; // position counted from the check digit, which is position 0
-    const d = digits[i]!;
-    sum += fromRight % 2 === 1 ? (d * 2 > 9 ? d * 2 - 9 : d * 2) : d;
-  }
-  return [...digits, (10 - (sum % 10)) % 10].join("");
-}
 
 const typing = { delay: 40 };
 /** "Café em grãos descafeinado 250 g" from Casa Aroma, in the sample catalog every stack loads. */
 const SAMPLE_COFFEE = "00000000-0000-4000-b200-000000000003";
 const ADMIN = { Authorization: `Bearer ${process.env.BALAIO_ADMIN_TOKEN ?? "sandbox-admin-token"}` };
 
-test("records a shopper buying by card", async ({ page, request }) => {
+test("records a shopper buying by card and following the package", async ({ page, request }) => {
   test.skip(!(await vintemIsUp(request)), "the Vintém sandbox is not running (start it from the vintem repository)");
 
   // Each recording sells 2 units of a sample product; receive more first if earlier runs used them up.
@@ -84,6 +77,24 @@ test("records a shopper buying by card", async ({ page, request }) => {
   await page.getByRole("button", { name: "Pay by card" }).click();
   await expect(page.getByText("Confirmed", { exact: true })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText("Paid by card.")).toBeVisible();
+  const orderId = page.url().split("/").pop()!;
+
+  // The package appears once shipping has the order; then a courier moves it while the page watches.
+  const card = page.getByRole("region", { name: /^Package from Casa Aroma/ });
+  await expect(card.getByText("Live: changes appear here as they happen.")).toBeVisible({ timeout: 20_000 });
+  await card.scrollIntoViewIfNeeded();
+  await hold(page, 2000);
+  const courier = await createCourier(request);
+  const shipment = await claimPackageOf(request, courier, orderId);
+  await expect(card.getByText("Courier assigned").first()).toBeVisible();
+  await hold(page);
+  await courierStep(request, courier, shipment, "pickup");
+  await expect(card.getByText("On its way").first()).toBeVisible();
+  await sendPosition(request, courier, shipment, { lat: -25.4297, lng: -49.2711, accuracyM: 8 });
+  await expect(card.getByText("-25.42970, -49.27110")).toBeVisible();
+  await hold(page, 2000);
+  await courierStep(request, courier, shipment, "deliver");
+  await expect(card.getByText("Delivered").first()).toBeVisible();
   await hold(page, 3000);
 
   const gif = await saveGif(page, "demo-storefront", 960);

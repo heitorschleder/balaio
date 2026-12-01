@@ -20,9 +20,11 @@ Recorded by Playwright against `docker compose up` here and the Vintém sandbox,
 created through the APIs.
 
 A shopper opens a sample seller's store, filters by category, adds two bags of coffee to the cart,
-checks out with a delivery address and pays by card through Vintém.
+checks out with a delivery address and pays by card through Vintém. The order page then follows the
+package live while a courier, driven through the shipping API, claims it, picks it up, sends a sandbox
+GPS point and delivers it.
 
-![Storefront: seller's store, category filter, product, cart, checkout and card payment](docs/images/demo-storefront.gif)
+![Storefront: seller's store, category filter, product, cart, checkout, card payment and live tracking](docs/images/demo-storefront.gif)
 
 A seller signs in with an API key, creates a product as a draft, puts it on sale and opens it in the
 store.
@@ -58,7 +60,8 @@ flowchart LR
   web -- "server components, actions" --> catalog
   web --> orders
   courierapp["Courier app<br/>React Native"] -- "courier key" --> shipping
-  buyer["Buyer"] -- "GET /tracking, WebSocket" --> shipping
+  shopper -- "tracking WebSocket (ADR 0011)" --> shipping
+  web -- "shipments, tracking" --> shipping
 
   subgraph balaio["Balaio services"]
     catalog["catalog<br/>Spring Boot"]
@@ -96,16 +99,22 @@ answers 503, and the backlog drains when it comes back.
 - [ADR 0008](docs/adr/0008-order-events-over-kafka.md): order events over Kafka, through a vendored outbox
 - [ADR 0009](docs/adr/0009-shipments-and-live-tracking.md): shipments, courier claims and live tracking
 - [ADR 0010](docs/adr/0010-courier-app.md): the courier app, sandbox GPS and the offline position queue
+- [ADR 0011](docs/adr/0011-buyer-tracking-page.md): buyer tracking on the order page, straight from shipping's socket
 
 ### Web app
 
-The browser only talks to the web app. Pages read from the services on the server; every write is a
+The browser only talks to the web app, except for the public tracking socket (ADR 0011). Pages read from the services on the server; every write is a
 server action. The seller's API key and the cart id live in httpOnly cookies. Checkout asks for the
 delivery address (CEP, state, city, district, street, number), which the orders service requires and
 the shipment copies. The pay form keeps an
 Idempotency-Key minted on the server, so a double click charges once, and a declined card gives the
 form a new key for the next card. A seller's save sends `If-Match` with the version
 the page loaded, so an edit made meanwhile in another tab is reported instead of overwritten.
+
+Once paid, the order page shows the delivery address and one tracking card per seller package: status,
+tracking code, history and, while the package is on its way, the latest sandbox GPS point. The browser
+follows each package over shipping's WebSocket. A dropped socket reconnects with backoff, and after
+three failures the page polls every 10 s until the socket works again.
 
 ### Orders and payment
 
@@ -194,7 +203,8 @@ Open the storefront at <http://localhost:8423> (`WEB_PORT`) and the seller dashb
 <http://localhost:8423/seller>; sign in with a sample seller's key below. The web app is published
 on `127.0.0.1` only. The catalog listens on `localhost:8420` (`CATALOG_PORT`), the orders service on
 `localhost:8421` (`ORDERS_PORT`) and the shipping service on `localhost:8422` (`SHIPPING_PORT`).
-Orders reaches Vintém at `http://host.docker.internal:8411` with Vintém's sample
+The storefront's tracking cards open shipping's socket from the browser at `SHIPPING_PUBLIC_URL`
+(default `http://localhost:` plus `SHIPPING_PORT`). Orders reaches Vintém at `http://host.docker.internal:8411` with Vintém's sample
 merchant key; `VINTEM_BASE_URL` and `VINTEM_API_KEY` change them. The sandbox loads a sample
 catalog: three sample sellers and 41 sample products, all labeled "(sample)", and one sample courier.
 OpenSearch and Kafka are not published to the host.
@@ -315,7 +325,7 @@ curl -s localhost:8422/orders/$ORDER/shipments
 CODE=$(curl -s localhost:8422/orders/$ORDER/shipments | jq -r '.[0].trackingCode')
 ```
 
-Follow it live with any WebSocket client, for example `websocat ws://localhost:8422/ws/tracking/$CODE`.
+The order page at `localhost:8423/orders/$ORDER` follows it live. Or use any WebSocket client, for example `websocat ws://localhost:8422/ws/tracking/$CODE`.
 The first message is a snapshot, then every change arrives as it happens. Act as the sample courier in
 another terminal. The available list shows the seller and the district, not the tracking code: only
 the courier who claims a package gets its code and address. On a fresh stack, the first package from
@@ -447,7 +457,7 @@ Web app (`apps/web`, Node 20):
 ```bash
 cd apps/web
 npm ci
-npm run lint && npm run typecheck && npm test   # unit tests: money, search URLs, cart, payment keys, forms
+npm run lint && npm run typecheck && npm test   # unit tests: money, search URLs, cart, payment keys, forms, tracking
 npm run dev                                     # on :8423, against the services from docker compose
 npx playwright install chromium                 # once
 npx playwright test                             # e2e against `docker compose up` (stop npm run dev first)
@@ -458,7 +468,10 @@ The e2e tests create their own sellers, products and stock through the services,
 sample data without touching it. They cover search with facets, an unknown product, checkout refused
 for lack of stock, the seller sign-in, a duplicate SKU and an edit made in another tab (412). With the
 Vintém sandbox running they also pay: a declined card and then a good one on the same page (one
-order confirmed), and Pix paid by the sandbox bank. Without Vintém those two are skipped with a reason.
+order confirmed), Pix paid by the sandbox bank, a paid order followed on its page from ready for
+pickup to delivered with no reload while the test plays the courier through the shipping API, and the
+same page with every tracking socket blocked, falling back to polling. Without Vintém those four are
+skipped with a reason.
 
 ## Decisions
 

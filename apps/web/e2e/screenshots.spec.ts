@@ -1,5 +1,17 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createProduct, createSeller, placeOrder, signInAsSeller } from "./sandbox";
+import {
+  claimPackageOf,
+  courierStep,
+  createCourier,
+  createProduct,
+  createSeller,
+  fillCard,
+  freshApprovedCard,
+  placeOrder,
+  sendPosition,
+  signInAsSeller,
+  vintemIsUp,
+} from "./sandbox";
 
 /**
  * Captures every screen at phone and desktop widths into e2e/screenshots/ for the design review
@@ -40,6 +52,28 @@ test("storefront screens", async ({ page, request }) => {
   await capture(page, "04b-product-added");
   await page.goto("/cart");
   await capture(page, "06-cart");
+});
+
+test("tracking screens", async ({ page, request }) => {
+  test.skip(!(await vintemIsUp(request)), "the Vintém sandbox is not running");
+  const seller = await createSeller(request);
+  const product = await createProduct(request, seller, { title: "Chaleira esmaltada 2 L", priceMinor: 15990 });
+  const orderId = await placeOrder(page, product);
+  await fillCard(page, freshApprovedCard());
+  await page.getByRole("button", { name: "Pay by card" }).click();
+  const card = page.getByRole("region", { name: `Package from ${seller.name}` });
+  await expect(card.getByText("Live: changes appear here as they happen.")).toBeVisible({ timeout: 20_000 });
+  await capture(page, "08-order-ready-for-pickup");
+
+  const courier = await createCourier(request);
+  const shipment = await claimPackageOf(request, courier, orderId);
+  await courierStep(request, courier, shipment, "pickup");
+  await sendPosition(request, courier, shipment, { lat: -25.4284, lng: -49.2733, accuracyM: 12 });
+  await expect(card.getByText("-25.42840, -49.27330")).toBeVisible();
+  await capture(page, "08b-order-on-its-way");
+  await courierStep(request, courier, shipment, "deliver");
+  await expect(card.getByText("Delivered").first()).toBeVisible();
+  await capture(page, "08c-order-delivered");
 });
 
 test("seller screens", async ({ page, request }) => {

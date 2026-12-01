@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 
 export const CATALOG_URL = process.env.CATALOG_URL ?? "http://localhost:8420";
 export const ORDERS_URL = process.env.ORDERS_URL ?? "http://localhost:8421";
+export const SHIPPING_URL = process.env.SHIPPING_URL ?? "http://localhost:8422";
 export const VINTEM_URL = process.env.VINTEM_URL ?? "http://localhost:8411";
 const ADMIN_TOKEN = process.env.BALAIO_ADMIN_TOKEN ?? "sandbox-admin-token";
 /** Vintém's sample merchant, the one Balaio's compose file pays through. */
@@ -117,4 +118,91 @@ export async function signInAsSeller(page: Page, seller: Seller) {
   await page.getByLabel("API key").fill(seller.apiKey);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/seller\/products$/);
+}
+
+/**
+ * A Luhn-valid card number Vintém's sandbox approves, new on every run. Vintém's antifraud counts a
+ * card's uses across runs (card_velocity), so a shared test card would be declined on later recordings.
+ */
+export function freshApprovedCard(): string {
+  const digits = [4, 2, ...Array.from({ length: 13 }, () => Math.floor(Math.random() * 10))];
+  digits[14] = 1; // never ends in 0005 or 0051, the sandbox's decline numbers
+  let sum = 0;
+  for (let i = 0; i < 15; i++) {
+    const fromRight = 15 - i; // position counted from the check digit, which is position 0
+    const d = digits[i]!;
+    sum += fromRight % 2 === 1 ? (d * 2 > 9 ? d * 2 - 9 : d * 2) : d;
+  }
+  return [...digits, (10 - (sum % 10)) % 10].join("");
+}
+
+export interface Courier {
+  name: string;
+  auth: { Authorization: string };
+}
+
+/** A new courier, so a test never competes with the sample courier or other runs for a package. */
+export async function createCourier(request: APIRequestContext): Promise<Courier> {
+  const name = `E2E Courier ${randomUUID().slice(0, 8)}`;
+  const response = await request.post(`${SHIPPING_URL}/admin/couriers`, {
+    headers: { Authorization: `Bearer ${ADMIN_TOKEN}` },
+    data: { name },
+  });
+  expect(response.ok(), `create courier → ${response.status()}`).toBeTruthy();
+  return { name, auth: { Authorization: `Bearer ${(await response.json()).apiKey}` } };
+}
+
+/**
+ * Claims the order's package as this courier and returns the shipment id. The waiting list shows the
+ * seller, not the tracking code, so a candidate from the right seller is claimed and, if its code is
+ * not this order's, given back (the sample sellers have packages from other runs waiting too).
+ */
+export async function claimPackageOf(request: APIRequestContext, courier: Courier, orderId: string): Promise<string> {
+  let order: { trackingCode: string; sellerName: string } | undefined;
+  await expect
+    .poll(
+      async () => {
+        order = (await (await request.get(`${SHIPPING_URL}/orders/${orderId}/shipments`)).json())[0];
+        return order;
+      },
+      { timeout: 15_000, message: `order ${orderId} has a package` },
+    )
+    .toBeTruthy();
+  const available: { id: string; sellerName: string; readySince: string }[] = await (
+    await request.get(`${SHIPPING_URL}/courier/shipments/available?limit=100`, { headers: courier.auth })
+  ).json();
+  const candidates = available
+    .filter((shipment) => shipment.sellerName === order!.sellerName)
+    .sort((a, b) => b.readySince.localeCompare(a.readySince));
+  for (const candidate of candidates) {
+    const claimed = await request.post(`${SHIPPING_URL}/courier/shipments/${candidate.id}/claim`, { headers: courier.auth });
+    if (!claimed.ok()) continue;
+    if ((await claimed.json()).trackingCode === order!.trackingCode) return candidate.id;
+    await request.post(`${SHIPPING_URL}/courier/shipments/${candidate.id}/release`, { headers: courier.auth });
+  }
+  throw new Error(`no waiting package of order ${orderId} among ${candidates.length} from ${order!.sellerName}`);
+}
+
+/** Plays the courier app on a claimed package. */
+export async function courierStep(
+  request: APIRequestContext,
+  courier: Courier,
+  shipmentId: string,
+  step: "pickup" | "deliver",
+): Promise<void> {
+  const response = await request.post(`${SHIPPING_URL}/courier/shipments/${shipmentId}/${step}`, { headers: courier.auth });
+  expect(response.ok(), `${step} → ${response.status()}`).toBeTruthy();
+}
+
+export async function sendPosition(
+  request: APIRequestContext,
+  courier: Courier,
+  shipmentId: string,
+  point: { lat: number; lng: number; accuracyM?: number },
+): Promise<void> {
+  const response = await request.post(`${SHIPPING_URL}/courier/shipments/${shipmentId}/positions`, {
+    headers: courier.auth,
+    data: { positions: [{ ...point, recordedAt: new Date().toISOString() }] },
+  });
+  expect(response.ok(), `positions → ${response.status()}`).toBeTruthy();
 }

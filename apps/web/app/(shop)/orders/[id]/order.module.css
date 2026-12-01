@@ -80,3 +80,14 @@
 .orderId code {
   word-break: break-all;
 }
+
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.panel h2 {
+  font-size: var(--text-md);
+}

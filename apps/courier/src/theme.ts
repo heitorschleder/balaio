@@ -39,4 +39,18 @@ export const radius = 4;
 /** Touch targets on a phone are bigger than the web's 32 px controls. */
 export const controlHeight = 44;
 
+/** The step a courier takes next (claim, pickup, delivered) is one thumb-sized button. */
+export const controlHeightLarge = 56;
+
+/** One elevation level for cards; menus and sheets are not used. Subtle, warm, never a glow. */
+export const shadow = {
+  card: {
+    shadowColor: '#22201d',
+    shadowOpacity: 0.08,
+    shadowRadius: 3,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 1,
+  },
+} as const;
+
 export const mono = { fontFamily: 'Menlo, Consolas, monospace' } as const;

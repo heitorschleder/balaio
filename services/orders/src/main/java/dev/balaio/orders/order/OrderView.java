@@ -19,6 +19,8 @@ public record OrderView(
         String declineReason,
         String cancelReason,
         Payment payment,
+        /** One per seller package; only for a confirmed order while invoicing is on (ADR 0016). */
+        List<Invoice> invoices,
         Instant createdAt) {
 
     public record Buyer(String name, String email) {}
@@ -31,4 +33,13 @@ public record OrderView(
     public record Payment(UUID id, String method, String status, String declineReason, Pix pix) {}
 
     public record Pix(String copyPaste, Instant expiresAt) {}
+
+    /**
+     * A seller's invoice for this order. {@code status} is {@code PENDING} (not issued yet) or one of
+     * {@code AUTHORIZED}, {@code REJECTED}, {@code FAILED}, {@code SKIPPED}. Series, number and access key exist once
+     * Talão numbered it (AUTHORIZED, REJECTED); {@code reason} explains REJECTED, FAILED and SKIPPED.
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Invoice(UUID sellerId, String sellerName, String status, Integer series, Long number,
+            String accessKey, String reason) {}
 }

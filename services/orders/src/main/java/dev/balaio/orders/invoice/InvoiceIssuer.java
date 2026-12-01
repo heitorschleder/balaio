@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
 /**
@@ -101,10 +102,20 @@ class InvoiceIssuer {
                 ? order.buyerName().substring(0, MAX_RECIPIENT_NAME).strip()
                 : order.buyerName();
         try {
-            UUID issuerId = issuerOf(profile);
-            var request = new TalaoClient.IssueRequest(issuerId, SERIES,
-                    new TalaoClient.Recipient(order.buyerTaxId(), name, address.state()), items);
-            TalaoClient.TalaoInvoice invoice = talao.issue(issuerId, order.id().toString(), request);
+            var recipient = new TalaoClient.Recipient(order.buyerTaxId(), name, address.state());
+            TalaoClient.TalaoInvoice invoice;
+            try {
+                invoice = issueAs(issuerOf(profile), order.id(), recipient, items);
+            } catch (TalaoRefusedException e) {
+                if (e.status() != HttpStatus.NOT_FOUND.value() || profile.talaoIssuerId() == null) {
+                    throw e;
+                }
+                // The only 404 of POST /invoices is an unknown issuer: Talão lost the one we stored
+                // (its database was recreated). Register the seller again and issue under the new id.
+                log.warn("Talão no longer knows issuer {} of seller {}; registering it again",
+                        profile.talaoIssuerId(), sellerId);
+                invoice = issueAs(register(profile), order.id(), recipient, items);
+            }
             String reason = invoice.rejection() == null ? null
                     : invoice.rejection().code() + ": " + invoice.rejection().reason();
             return new StoredInvoice(order.id(), sellerId, InvoiceStatus.valueOf(invoice.status()), invoice.id(),
@@ -114,10 +125,17 @@ class InvoiceIssuer {
         }
     }
 
+    private TalaoClient.TalaoInvoice issueAs(UUID issuerId, UUID orderId, TalaoClient.Recipient recipient,
+            List<TalaoClient.Item> items) {
+        var request = new TalaoClient.IssueRequest(issuerId, SERIES, recipient, items);
+        return talao.issue(issuerId, orderId.toString(), request);
+    }
+
     private UUID issuerOf(FiscalProfile profile) {
-        if (profile.talaoIssuerId() != null) {
-            return profile.talaoIssuerId();
-        }
+        return profile.talaoIssuerId() != null ? profile.talaoIssuerId() : register(profile);
+    }
+
+    private UUID register(FiscalProfile profile) {
         UUID issuerId = talao.registerIssuer(profile);
         invoices.setIssuer(profile.sellerId(), issuerId);
         return issuerId;

@@ -135,6 +135,26 @@ class InvoiceIssuingTest extends InvoicingTestBase {
     }
 
     @Test
+    void issuerGoneFromTalaoIsRegisteredAgain() {
+        UUID seller = seller("MG");
+        UUID first = placeOrder(CPF, "PR", new Item(seller, "cafe", 4590, 1));
+        confirmQuietly(first);
+        issuer.issueFor(first);
+        UUID staleIssuer = TALAO.issuerId(cnpj(seller));
+        TALAO.forgetIssuer(cnpj(seller));
+        UUID second = placeOrder(CPF, "PR", new Item(seller, "cafe", 4590, 1));
+        confirmQuietly(second);
+
+        issuer.issueFor(second);
+
+        assertThat(invoice(second, seller).status()).isEqualTo(InvoiceStatus.AUTHORIZED);
+        UUID newIssuer = TALAO.issuerId(cnpj(seller));
+        assertThat(newIssuer).isNotNull().isNotEqualTo(staleIssuer);
+        assertThat(jdbc.sql("SELECT talao_issuer_id FROM seller_fiscal_profile WHERE seller_id = :s").param("s", seller)
+                .query(UUID.class).single()).isEqualTo(newIssuer);
+    }
+
+    @Test
     void orderWithoutCpfIsSkipped() {
         UUID seller = seller("MG");
         UUID order = placeOrder(null, "PR", new Item(seller, "cafe", 4590, 1));

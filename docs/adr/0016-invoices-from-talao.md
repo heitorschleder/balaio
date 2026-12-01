@@ -75,10 +75,10 @@ Option 3: package `dev.balaio.orders.invoice`, consumer group `invoicing` on `ba
 - A row is final. An invoice `FAILED` because of a bug in the request stays failed after the fix;
   re-issuing means deleting the row by hand. The same holds for `SKIPPED` invoices of orders paid
   before a seller got a profile.
-- If a seller's issuer is deleted in Talão (its database is reset while Balaio's is not), the stored
-  `talao_issuer_id` points at nothing. Talão answers 404, so every invoice for that seller is
-  stored as `FAILED` ("issuer … does not exist") until someone clears `talao_issuer_id`; the next
-  order then registers the seller again.
+- If Talão's database is reset while Balaio's is not, the stored `talao_issuer_id` points at
+  nothing and `POST /invoices` answers 404 (its only 404). Orders then registers the seller again,
+  stores the new id and issues under it, so the reset costs one extra call, not failed invoices.
+  Numbering restarts at 1 for that seller, which is what a fresh Talão would do anyway.
 - Simplified for the sandbox: the NCM is per category, not per product; fiscal profiles sit in the
   orders database and only the sample sellers have one (a seller settings page would own them);
   the Talão issuer id is cached in orders; there is no cancellation or correction letter.

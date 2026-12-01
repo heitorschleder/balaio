@@ -356,7 +356,9 @@ porta 8430 a partir do repositório dele e rode
    CFOP é `5102` quando o vendedor está na UF da entrega e `6102` quando não está.
 5. Na primeira nota do vendedor, o `orders` cadastra o emitente no Talão e guarda o id em
    `talao_issuer_id`. Se o Talão responder 409 (o CNPJ já existe lá porque só o banco do Balaio foi
-   zerado), o `orders` busca o emitente por CNPJ.
+   zerado), o `orders` busca o emitente por CNPJ. No caso contrário (só o banco do Talão foi zerado),
+   o `POST /invoices` responde 404 porque o id guardado não existe mais; o `orders` cadastra o
+   vendedor de novo, guarda o id novo e emite com ele.
 6. A chamada que emite usa `Idempotency-Key: <id do pedido>`. O resultado (`AUTHORIZED`, ou `REJECTED`
    com `"<código>: <motivo>"`) vira uma linha em `order_invoice`.
 7. A página do pedido lista uma nota por vendedor: status, número e série, a chave de acesso em grupos

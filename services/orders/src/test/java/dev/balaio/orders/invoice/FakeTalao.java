@@ -101,6 +101,11 @@ final class FakeTalao {
         return id;
     }
 
+    /** Talão's database was recreated: the issuer and its id are gone. */
+    synchronized void forgetIssuer(String cnpj) {
+        issuersByCnpj.remove(cnpj);
+    }
+
     synchronized UUID issuerId(String cnpj) {
         return issuersByCnpj.get(cnpj);
     }
@@ -200,7 +205,7 @@ final class FakeTalao {
         }
         UUID issuerId = UUID.fromString(request.get("issuerId").asText());
         if (!issuersByCnpj.containsValue(issuerId)) {
-            problem(exchange, 422, "issuer-not-found", "no issuer " + issuerId);
+            problem(exchange, 404, "issuer-not-found", "issuer " + issuerId + " does not exist");
             return;
         }
         String scoped = issuerId + ":" + key;

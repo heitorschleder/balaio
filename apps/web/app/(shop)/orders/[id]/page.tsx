@@ -15,6 +15,7 @@ import { loadTracking } from "@/lib/shipping";
 import type { DeliveryAddress, OrderView } from "@/lib/types";
 import { AutoRefresh } from "./AutoRefresh";
 import { CancelOrderButton } from "./CancelOrderButton";
+import { Invoices } from "./Invoices";
 import { LiveTracking } from "./LiveTracking";
 import styles from "./order.module.css";
 import { PayForm } from "./PayForm";
@@ -121,6 +122,7 @@ export default async function OrderPage({ params }: Props) {
           <Delivery orderId={order.id} />
         </Suspense>
       )}
+      {order.invoices && order.invoices.length > 0 && <Invoices orderId={order.id} invoices={order.invoices} />}
     </>
   );
 }

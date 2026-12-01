@@ -9,6 +9,9 @@ const ADMIN_TOKEN = process.env.BALAIO_ADMIN_TOKEN ?? "sandbox-admin-token";
 /** Vintém's sample merchant, the one Balaio's compose file pays through. */
 const VINTEM_KEY = process.env.VINTEM_API_KEY ?? "vk_test_SamplePadariaCentralSandbox00001";
 
+/** A CPF whose check digits match (a well-known test number, not a person's); the checkout asks for one. */
+export const SAMPLE_CPF = "529.982.247-25";
+
 export interface Seller {
   slug: string;
   name: string;
@@ -62,6 +65,28 @@ export async function createProduct(
   return id;
 }
 
+/** Casa Aroma (sample) and its "Café em grãos descafeinado 250 g": a seller with a fiscal profile, so its sales are invoiced. */
+export const SAMPLE_SELLER_ID = "00000000-0000-4000-b000-000000000001";
+export const SAMPLE_COFFEE = "00000000-0000-4000-b200-000000000003";
+
+/** Receives stock for a sample product when earlier runs have sold it below `atLeast`. */
+export async function ensureStock(request: APIRequestContext, productId: string, atLeast: number): Promise<void> {
+  const headers = { Authorization: `Bearer ${ADMIN_TOKEN}` };
+  const stock = await (await request.get(`${ORDERS_URL}/admin/stock/${productId}`, { headers })).json();
+  if (stock.available >= atLeast) return;
+  const received = await request.post(`${ORDERS_URL}/admin/stock/${productId}/adjustments`, {
+    headers: { ...headers, "Idempotency-Key": `e2e-restock-${randomUUID()}` },
+    data: { delta: 20, reason: "e2e restock" },
+  });
+  expect(received.ok(), `restock → ${received.status()}`).toBeTruthy();
+}
+
+/**
+ * Whether the stack issues invoices: set E2E_TALAO=1 when Balaio's orders service runs with TALAO_URL
+ * and Talão is up (README "Invoices with Talão"). The orders API cannot tell from outside before an order is paid.
+ */
+export const talaoIsWired = () => Boolean(process.env.E2E_TALAO);
+
 export async function vintemIsUp(request: APIRequestContext): Promise<boolean> {
   try {
     return (await request.get(`${VINTEM_URL}/actuator/health`, { timeout: 3_000 })).ok();
@@ -90,6 +115,7 @@ export async function placeOrder(page: Page, productId: string, quantity = 1): P
   await page.goto("/cart");
   await page.getByLabel("Full name").fill("Ana Lima");
   await page.getByLabel("Email").fill("ana@example.com");
+  await page.getByLabel("CPF").fill(SAMPLE_CPF);
   await fillAddress(page);
   await page.getByRole("button", { name: "Place order" }).click();
   await expect(page).toHaveURL(/\/orders\/[0-9a-f-]{36}$/);

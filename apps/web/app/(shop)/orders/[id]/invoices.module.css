@@ -1,0 +1,48 @@
+.invoices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* The section's own gap spaces the heading; tr-section's h2 margin would double it. */
+.title h2 {
+  margin: 0;
+}
+
+.invoice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: var(--border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.head h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* The 11 groups of 4 digits wrap between groups on a phone. */
+.key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}

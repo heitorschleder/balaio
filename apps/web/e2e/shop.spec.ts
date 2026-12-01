@@ -1,6 +1,15 @@
 import { expect, test } from "@playwright/test";
 import { randomUUID } from "node:crypto";
-import { createProduct, createSeller, fillAddress, fillCard, payPixForOrder, placeOrder, vintemIsUp } from "./sandbox";
+import {
+  createProduct,
+  createSeller,
+  fillAddress,
+  fillCard,
+  payPixForOrder,
+  placeOrder,
+  SAMPLE_CPF,
+  vintemIsUp,
+} from "./sandbox";
 
 /** A word no other product has, so search results belong to this test. */
 const uniqueWord = () => `zx${randomUUID().slice(0, 6)}`;
@@ -63,12 +72,14 @@ test("checkout refuses more than the stock and keeps the cart", async ({ page, r
   await expect(page.getByRole("link", { name: /^Cart, 2 items$/ })).toBeVisible();
   await page.getByLabel("Full name").fill("Ana Lima");
   await page.getByLabel("Email").fill("ana@example.com");
+  await page.getByLabel("CPF").fill(SAMPLE_CPF);
   await fillAddress(page);
   await page.getByRole("button", { name: "Place order" }).click();
 
   await expect(page.getByText(/not enough stock/)).toBeVisible();
   await expect(page).toHaveURL(/\/cart$/);
   await expect(page.getByLabel("Full name")).toHaveValue("Ana Lima");
+  await expect(page.getByLabel("CPF")).toHaveValue(SAMPLE_CPF);
   await expect(page.getByLabel("CEP")).toHaveValue("80010-000");
   await expect(page.getByLabel("State")).toHaveValue("PR");
 });

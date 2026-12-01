@@ -158,7 +158,25 @@ export interface OrderView {
   payment?: OrderPayment;
   /** Absent only on orders placed before addresses were required. */
   shippingAddress?: DeliveryAddress;
+  /** One per seller package; present only on confirmed orders, and only when invoicing is on (ADR 0016). */
+  invoices?: OrderInvoice[];
   createdAt: string;
+}
+
+/** PENDING until the orders service has an answer from Talão; the rest are stored and final. */
+export type InvoiceStatus = "PENDING" | "AUTHORIZED" | "REJECTED" | "FAILED" | "SKIPPED";
+
+/** A seller package's invoice, issued in the seller's name by Talão's sandbox. */
+export interface OrderInvoice {
+  sellerId: string;
+  sellerName: string;
+  status: InvoiceStatus;
+  /** series, number and accessKey only for AUTHORIZED and REJECTED. */
+  series?: number;
+  number?: number;
+  accessKey?: string;
+  /** REJECTED "<code>: <text>", FAILED Talão's detail, SKIPPED NO_TAX_ID | SELLER_NOT_SET_UP | NO_NCM. */
+  reason?: string;
 }
 
 /** Where the order ships. The orders service requires it at checkout; the recipient defaults to the buyer. */

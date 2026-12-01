@@ -16,12 +16,13 @@ type TextField = {
   required?: boolean;
   inputMode?: "numeric";
   type?: "email";
+  hint?: string;
 };
 
 export function CheckoutForm({ blocked }: { blocked: boolean }) {
   const [state, action] = useActionState(checkout, INITIAL);
 
-  const input = ({ name, label, maxLength, autoComplete, required = true, inputMode, type }: TextField) => (
+  const input = ({ name, label, maxLength, autoComplete, required = true, inputMode, type, hint }: TextField) => (
     <div className="tr-field">
       <label htmlFor={name} className="tr-field__label">
         {label}
@@ -36,7 +37,13 @@ export function CheckoutForm({ blocked }: { blocked: boolean }) {
         maxLength={maxLength}
         defaultValue={state.fields[name] ?? ""}
         className="tr-input"
+        aria-describedby={hint ? `${name}-hint` : undefined}
       />
+      {hint && (
+        <span id={`${name}-hint`} className="tr-field__hint">
+          {hint}
+        </span>
+      )}
     </div>
   );
 
@@ -47,6 +54,7 @@ export function CheckoutForm({ blocked }: { blocked: boolean }) {
       <div key={state.revision ?? 0} className={styles.checkoutFields}>
         {input({ name: "name", label: "Full name", maxLength: 120, autoComplete: "name" })}
         {input({ name: "email", label: "Email", maxLength: 254, autoComplete: "email", type: "email" })}
+        {input({ name: "taxId", label: "CPF", maxLength: 14, autoComplete: "off", inputMode: "numeric", hint: "Goes on the invoice." })}
         <fieldset className={styles.address}>
           <legend className={styles.legend}>Delivery address</legend>
           <div className={styles.pair}>

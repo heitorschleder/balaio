@@ -5,11 +5,15 @@ import {
   createCourier,
   createProduct,
   createSeller,
+  ensureStock,
+  fillAddress,
   fillCard,
   freshApprovedCard,
   placeOrder,
+  SAMPLE_COFFEE,
   sendPosition,
   signInAsSeller,
+  talaoIsWired,
   vintemIsUp,
 } from "./sandbox";
 
@@ -108,4 +112,33 @@ test("seller order screens", async ({ page, request }) => {
   await signInAsSeller(page, seller);
   await page.goto("/seller/orders");
   await capture(page, "16-seller-orders");
+});
+
+test("checkout CPF screen", async ({ page, request }) => {
+  const seller = await createSeller(request);
+  const product = await createProduct(request, seller, { title: "Coador de pano", priceMinor: 1990 });
+  await page.goto(`/products/${product}`);
+  await page.getByRole("button", { name: "Add to cart" }).click();
+  await expect(page.getByText("Added to your cart.")).toBeVisible();
+  await page.goto("/cart");
+  await page.getByLabel("Full name").fill("Ana Lima");
+  await page.getByLabel("Email").fill("ana@example.com");
+  // One digit off: the screen shows the field, its hint and the refusal.
+  await page.getByLabel("CPF").fill("529.982.247-26");
+  await fillAddress(page);
+  await page.getByRole("button", { name: "Place order" }).click();
+  await expect(page.getByText("Check the CPF: it has 11 digits and they must match.")).toBeVisible();
+  await capture(page, "18-checkout-cpf");
+});
+
+test("invoice screens", async ({ page, request }) => {
+  test.skip(!talaoIsWired(), "set E2E_TALAO=1 when Talão runs and Balaio's orders service has TALAO_URL");
+  test.skip(!(await vintemIsUp(request)), "the Vintém sandbox is not running");
+  await ensureStock(request, SAMPLE_COFFEE, 1);
+  await placeOrder(page, SAMPLE_COFFEE);
+  await fillCard(page, freshApprovedCard());
+  await page.getByRole("button", { name: "Pay by card" }).click();
+  const invoice = page.getByRole("region", { name: "Invoice from Casa Aroma (sample)" });
+  await expect(invoice.getByText("Authorized")).toBeVisible({ timeout: 30_000 });
+  await capture(page, "17-order-invoice");
 });

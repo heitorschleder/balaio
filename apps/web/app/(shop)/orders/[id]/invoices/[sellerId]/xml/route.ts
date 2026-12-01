@@ -18,13 +18,15 @@ export async function GET(
   _request: Request,
   { params }: { params: Promise<{ id: string; sellerId: string }> },
 ): Promise<Response> {
-  const { id, sellerId } = await params;
+  const { id, sellerId: rawSellerId } = await params;
+  // idSegment accepts a UUID in either case, so the comparison below ignores case too.
+  const sellerId = rawSellerId.toLowerCase();
   let accessKey: string | undefined;
   try {
     idSegment(id);
     idSegment(sellerId);
     const order = await getOrder(id);
-    accessKey = order.invoices?.find((invoice) => invoice.sellerId === sellerId)?.accessKey;
+    accessKey = order.invoices?.find((invoice) => invoice.sellerId.toLowerCase() === sellerId)?.accessKey;
   } catch (error) {
     if (error instanceof ApiError) return error.status === 404 ? notFound() : unavailable();
     throw error;

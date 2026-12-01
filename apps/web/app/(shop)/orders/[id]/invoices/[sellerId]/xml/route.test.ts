@@ -71,6 +71,13 @@ describe("GET /orders/[id]/invoices/[sellerId]/xml", () => {
     expect(await response.text()).toBe(XML);
   });
 
+  it("finds the invoice when the seller id in the URL is in upper case", async () => {
+    orders((res) => res.writeHead(200, { "content-type": "application/xml" }).end(XML));
+    const response = await call(ORDER, SELLER.toUpperCase());
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-disposition")).toBe(`attachment; filename="nfe-${KEY}.xml"`);
+  });
+
   it("answers 404 without calling orders for an id that is not a UUID", async () => {
     orders(() => {});
     expect((await call("..", SELLER)).status).toBe(404);

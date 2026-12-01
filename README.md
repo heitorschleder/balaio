@@ -32,7 +32,7 @@ store.
 ![Seller dashboard: sign in, product list, new product, draft to active, store page](docs/images/demo-seller.gif)
 
 The courier app (web build at 390 px): a new courier claims a package from a paid order, confirms
-pickup, sends sandbox GPS points and marks it delivered.
+pickup, sends sandbox GPS points and marks it delivered, following the step timeline.
 
 <img src="docs/images/demo-courier.gif" width="390" alt="Courier app: sign in, claim a package, pickup, sandbox GPS, delivered">
 
@@ -100,6 +100,8 @@ answers 503, and the backlog drains when it comes back.
 - [ADR 0009](docs/adr/0009-shipments-and-live-tracking.md): shipments, courier claims and live tracking
 - [ADR 0010](docs/adr/0010-courier-app.md): the courier app, sandbox GPS and the offline position queue
 - [ADR 0011](docs/adr/0011-buyer-tracking-page.md): buyer tracking on the order page, straight from shipping's socket
+- [ADR 0012](docs/adr/0012-web-on-trama-and-product-images.md): the web app on Trama, and product images in the catalog
+- [ADR 0013](docs/adr/0013-courier-app-icons-and-timeline.md): courier app icons, the step timeline, and the generated app icon
 
 ### Web app
 

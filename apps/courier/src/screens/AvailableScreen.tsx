@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { Clock, MapPin, Package, PackageOpen, PackagePlus, RotateCw, type LucideIcon } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
 
@@ -9,7 +10,8 @@ import { useRemote } from '../session/useRemote';
 import { colors, space, text, weight } from '../theme';
 import { Button } from '../ui/Button';
 import { plural, timeOfDay } from '../ui/format';
-import { Empty, Loading, LoadError } from '../ui/ListStates';
+import { Icon } from '../ui/Icon';
+import { EmptyState, Loading, LoadError } from '../ui/ListStates';
 import { Notice } from '../ui/Notice';
 
 /**
@@ -66,7 +68,15 @@ export function AvailableScreen() {
           </View>
         ) : undefined
       }
-      ListEmptyComponent={<Empty>No packages are waiting for a courier right now.</Empty>}
+      ListEmptyComponent={
+        <EmptyState
+          icon={PackageOpen}
+          title="No packages waiting"
+          action={{ label: 'Check again', icon: RotateCw, onPress: () => void reload() }}
+        >
+          Packages show up here when a seller has an order ready for pickup.
+        </EmptyState>
+      }
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void reload()} tintColor={colors.accent} />}
       contentContainerStyle={styles.list}
     />
@@ -82,18 +92,28 @@ function AvailableRow({ shipment, claiming, disabled, onClaim }: RowProps) {
         <Text style={styles.seller} numberOfLines={1}>
           {shipment.sellerName}
         </Text>
-        <Text style={styles.line}>{`${shipment.district} · ${shipment.city}, ${shipment.state}`}</Text>
+        <Fact icon={MapPin} strong>{`${shipment.district} · ${shipment.city}, ${shipment.state}`}</Fact>
         <View style={styles.meta}>
-          <Text style={styles.muted}>{plural(shipment.itemCount, 'item', 'items')}</Text>
-          <Text style={styles.muted}>{`Waiting since ${timeOfDay(shipment.readySince)}`}</Text>
+          <Fact icon={Package}>{plural(shipment.itemCount, 'item', 'items')}</Fact>
+          <Fact icon={Clock}>{`Waiting since ${timeOfDay(shipment.readySince)}`}</Fact>
         </View>
       </View>
       <Button
         label={claiming ? 'Claiming…' : 'Claim'}
+        icon={PackagePlus}
         accessibilityLabel={claiming ? undefined : `Claim package from ${shipment.sellerName}`}
         onPress={onClaim}
         disabled={disabled}
       />
+    </View>
+  );
+}
+
+function Fact({ icon, strong = false, children }: { icon: LucideIcon; strong?: boolean; children: string }) {
+  return (
+    <View style={styles.fact}>
+      <Icon icon={icon} size="sm" color={strong ? colors.accent : colors.textMuted} />
+      <Text style={strong ? styles.line : styles.muted}>{children}</Text>
     </View>
   );
 }
@@ -114,6 +134,7 @@ const styles = StyleSheet.create({
   info: { flex: 1, gap: space(1) },
   seller: { fontSize: text.lg, fontWeight: weight.semibold, color: colors.text },
   line: { fontSize: text.md, color: colors.text },
-  meta: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space(3) },
+  meta: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space(3), rowGap: space(1) },
+  fact: { flexDirection: 'row', alignItems: 'center', gap: space(1) },
   muted: { fontSize: text.sm, color: colors.textMuted },
 });

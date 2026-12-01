@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 
 import { ApiError, NetworkError } from '../api/client';
 import type { AvailableShipment } from '../api/types';
@@ -84,9 +84,15 @@ describe('AvailableScreen', () => {
     expect(within(row).getByRole('button', { name: 'Claiming…' })).toBeDisabled();
   });
 
-  it('says when nothing is waiting', async () => {
-    await render(withSession(<AvailableScreen />));
+  it('says when nothing is waiting, and checks again on request', async () => {
+    const client = fakeClient();
+    await render(withSession(<AvailableScreen />, { client }));
 
-    expect(await screen.findByText('No packages are waiting for a courier right now.')).toBeTruthy();
+    expect(await screen.findByText('No packages waiting')).toBeTruthy();
+    expect(screen.getByText('Packages show up here when a seller has an order ready for pickup.')).toBeTruthy();
+    expect(client.available).toHaveBeenCalledTimes(1);
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Check again' }));
+    await waitFor(() => expect(client.available).toHaveBeenCalledTimes(2));
   });
 });

@@ -78,3 +78,17 @@ export async function tracking(code: string): Promise<{ status: string; currentP
   const response = await fetch(`${SHIPPING_URL}/tracking/${code}`);
   return response.json();
 }
+
+/** Claims, picks up and delivers the waiting package from `sellerName` as `courierKey`, so a run leaves nothing waiting. */
+export async function deliverWaiting(courierKey: string, sellerName: string): Promise<void> {
+  const auth = { Authorization: `Bearer ${courierKey}` };
+  const waiting = (await (
+    await fetch(`${SHIPPING_URL}/courier/shipments/available?limit=100`, { headers: auth })
+  ).json()) as { id: string; sellerName: string }[];
+  const shipment = waiting.find((s) => s.sellerName === sellerName);
+  if (!shipment) throw new Error(`no waiting package from ${sellerName}`);
+  for (const step of ['claim', 'pickup', 'deliver']) {
+    const response = await fetch(`${SHIPPING_URL}/courier/shipments/${shipment.id}/${step}`, { method: 'POST', headers: auth });
+    if (!response.ok) throw new Error(`${step} answered ${response.status}: ${await response.text()}`);
+  }
+}

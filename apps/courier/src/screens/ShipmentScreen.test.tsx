@@ -192,4 +192,40 @@ describe('ShipmentScreen', () => {
       jest.useRealTimers();
     }
   });
+
+  it('shows where the package is in the delivery', async () => {
+    const client = fakeClient({ get: jest.fn(async () => shipment({ status: 'PICKED_UP' })) });
+    await render(withSession(<ShipmentScreen />, { client }));
+
+    // List items, so the web build renders <li> and screen readers honour the name; the time is spoken too.
+    expect(await screen.findByRole('listitem', { name: 'Claimed, done' })).toBeTruthy();
+    expect(screen.getByRole('listitem', { name: /^Picked up, current step, \d\d:\d\d$/ })).toBeTruthy();
+    expect(screen.getByRole('listitem', { name: 'Delivered, next' })).toBeTruthy();
+  });
+
+  it('ends the timeline with the failure and its reason', async () => {
+    const client = fakeClient({
+      get: jest.fn(async () => shipment({ status: 'DELIVERY_FAILED', failureReason: 'RECIPIENT_ABSENT' })),
+    });
+    await render(withSession(<ShipmentScreen />, { client }));
+
+    expect(await screen.findByRole('listitem', { name: /^Delivery failed: recipient absent, \d\d:\d\d$/ })).toBeTruthy();
+  });
+
+  it('has no timeline for a package that was given back', async () => {
+    const client = fakeClient({ get: jest.fn(async () => shipment({ status: 'READY_FOR_PICKUP' })) });
+    await render(withSession(<ShipmentScreen />, { client }));
+
+    await screen.findByText('This package is no longer assigned to you.');
+    expect(screen.queryByLabelText(/^Claimed/)).toBeNull();
+  });
+
+  // The native renderer never folds an icon into a button's name; the web e2e (role + name) is the real guard.
+  it('keeps the action names the same with their icons', async () => {
+    const client = fakeClient({ get: jest.fn(async () => shipment({ status: 'PICKED_UP' })) });
+    await render(withSession(<ShipmentScreen />, { client }));
+
+    expect(await screen.findByRole('button', { name: 'Mark delivered' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Report failed delivery' })).toBeTruthy();
+  });
 });

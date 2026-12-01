@@ -71,3 +71,8 @@
 .summary {
   margin-bottom: var(--space-5);
 }
+
+/* Three small counts fit side by side even on a phone. */
+.summary:global(.tr-stat-row) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}

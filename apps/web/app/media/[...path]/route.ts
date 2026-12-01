@@ -1,7 +1,7 @@
 import { serviceUrl } from "@/lib/http";
 import { mediaPath } from "@/lib/media";
 
-/** Product images, streamed from the catalog so the browser never talks to it (ADR 0006, ADR 0013). */
+/** Product images, streamed from the catalog so the browser never talks to it (ADR 0006, ADR 0012). */
 export async function GET(_request: Request, { params }: { params: Promise<{ path: string[] }> }): Promise<Response> {
   const path = mediaPath((await params).path);
   if (!path) return new Response("Not found", { status: 404 });

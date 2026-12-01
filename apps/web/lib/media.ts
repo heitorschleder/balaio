@@ -1,5 +1,5 @@
 /**
- * Product images live in the catalog under /media/ (ADR 0013). The browser asks this app, which
+ * Product images live in the catalog under /media/ (ADR 0012). The browser asks this app, which
  * forwards only paths that are plainly image files: lower-case names, no dots except the extension.
  */
 const SEGMENT = /^[a-z0-9][a-z0-9-]*$/;

@@ -116,6 +116,18 @@ tracking code, history and, while the package is on its way, the latest sandbox 
 follows each package over shipping's WebSocket. A dropped socket reconnects with backoff, and after
 three failures the page polls every 10 s until the socket works again.
 
+The UI is built on [Trama](https://github.com/heitorschleder/trama), the kit shared with Vintém and
+Prosa. It is vendored as a tarball in `apps/web/vendor/` (ADR 0012) and uses the Balaio theme and
+lucide icons. The storefront has category navigation with icons, product cards with images, a product
+gallery with the seller, and checkout steps (cart, address, payment, delivery). The seller dashboard has
+a sidebar and a summary row of the seller's products by status, read from
+`GET /seller/products/summary`. Product images come from the catalog through the web app's `/media/`
+route. The sample products' images are drawings generated in the repo and labelled "Sample image".
+
+| Storefront | Product | Seller dashboard |
+|---|---|---|
+| ![Storefront search with category icons and product cards](docs/screenshots/u3/after/03-seller-1440.png) | ![Product page with gallery and seller badge](docs/screenshots/u3/after/04-product-1440.png) | ![Seller products with summary row and sidebar](docs/screenshots/u3/after/13-seller-products-1440.png) |
+
 ### Orders and payment
 
 ```mermaid

@@ -10,6 +10,10 @@ spring:
       enabled: true
   kafka:
     bootstrap-servers: ${ORDERS_KAFKA_BOOTSTRAP:localhost:9092}
+    # Only the invoicing consumer reads (when orders.talao.url is set); offsets commit after each record.
+    consumer:
+      auto-offset-reset: earliest
+      enable-auto-commit: false
     # The outbox relay holds a transaction while it sends, so a broker that is down must fail fast
     # (see libs/reliability). Writes keep working meanwhile; messages wait in outbox_message.
     producer:
@@ -41,6 +45,9 @@ orders:
   checkout:
     # How long an unpaid order holds its stock.
     reservation-ttl: ${ORDERS_RESERVATION_TTL:15m}
+  talao:
+    # Talão, the invoice sandbox. Empty turns invoicing off: no consumer, no invoices on orders.
+    url: ${TALAO_URL:}
   reconciler:
     enabled: true
     delay: 2s

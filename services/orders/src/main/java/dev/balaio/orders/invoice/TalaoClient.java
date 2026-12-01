@@ -1,0 +1,131 @@
+package dev.balaio.orders.invoice;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import dev.balaio.orders.OrdersProperties;
+import java.io.IOException;
+import java.net.http.HttpClient;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+
+/**
+ * Talão's issuer and invoice API. Every failure is one of two kinds: {@link TalaoUnavailableException}
+ * (network, 5xx; retry later) or {@link TalaoRefusedException} (4xx; the request itself is wrong).
+ */
+@Component
+@ConditionalOnInvoicing
+class TalaoClient {
+
+    record IssueRequest(UUID issuerId, int series, Recipient recipient, List<Item> items) {}
+
+    /** @param taxId CPF digits; @param uf the delivery state */
+    record Recipient(String taxId, String name, String uf) {}
+
+    record Item(String sku, String description, String ncm, String cfop, long quantity, long unitPriceCents,
+            long discountCents) {}
+
+    /** @param status {@code AUTHORIZED} or {@code REJECTED}; {@code rejection} only for REJECTED */
+    record TalaoInvoice(UUID id, String status, int series, long number, String accessKey, Rejection rejection) {}
+
+    record Rejection(int code, String reason) {}
+
+    private record Issuer(UUID id) {}
+
+    private final RestClient http;
+
+    TalaoClient(OrdersProperties properties) {
+        var factory = new JdkClientHttpRequestFactory(
+                HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build());
+        factory.setReadTimeout(Duration.ofSeconds(5));
+        this.http = RestClient.builder().baseUrl(properties.talao().url()).requestFactory(factory).build();
+    }
+
+    /**
+     * Registers the seller as an issuer and returns its id. Talão answers 409 when the CNPJ is already there
+     * (registered before the id was stored here, or this database was reset): the issuer is then looked up.
+     */
+    UUID registerIssuer(FiscalProfile profile) {
+        var body = Map.of("cnpj", profile.cnpj(), "legalName", profile.legalName(),
+                "stateRegistration", profile.stateRegistration(), "uf", profile.uf(), "regime", profile.regime());
+        Issuer created = call(() -> http.post().uri("/issuers").contentType(MediaType.APPLICATION_JSON).body(body)
+                .exchange((request, response) -> {
+                    if (response.getStatusCode().value() == HttpStatus.CONFLICT.value()) {
+                        return null;
+                    }
+                    return read(response, Issuer.class);
+                }));
+        if (created != null) {
+            return created.id();
+        }
+        Issuer existing = call(() -> http.get().uri("/issuers?cnpj={cnpj}", profile.cnpj())
+                .exchange((request, response) -> {
+                    if (response.getStatusCode().value() == HttpStatus.NOT_FOUND.value()) {
+                        // Only if the issuer vanished between the 409 and this read.
+                        throw new TalaoUnavailableException("Talão reported CNPJ " + profile.cnpj()
+                                + " as registered but does not find it");
+                    }
+                    return read(response, Issuer.class);
+                }));
+        return existing.id();
+    }
+
+    /** 201 and 200 (a replay of {@code idempotencyKey} for this issuer) both return the invoice. */
+    TalaoInvoice issue(UUID issuerId, String idempotencyKey, IssueRequest request) {
+        return call(() -> http.post().uri("/invoices").header("Idempotency-Key", idempotencyKey)
+                .contentType(MediaType.APPLICATION_JSON).body(request)
+                .exchange((req, response) -> read(response, TalaoInvoice.class)));
+    }
+
+    byte[] xml(UUID invoiceId) {
+        return call(() -> http.get().uri("/invoices/{id}/xml", invoiceId).accept(MediaType.APPLICATION_XML)
+                .exchange((request, response) -> read(response, byte[].class)));
+    }
+
+    private interface Call<T> {
+        T run();
+    }
+
+    private static <T> T call(Call<T> call) {
+        try {
+            return call.run();
+        } catch (RestClientException e) {
+            throw new TalaoUnavailableException("Talão did not answer: " + e.getMessage(), e);
+        }
+    }
+
+    private static <T> T read(RestClient.RequestHeadersSpec.ConvertibleClientHttpResponse response, Class<T> type)
+            throws IOException {
+        int status = response.getStatusCode().value();
+        if (response.getStatusCode().is2xxSuccessful()) {
+            T body = response.bodyTo(type);
+            if (body == null) {
+                throw new TalaoUnavailableException("Talão answered " + status + " without a body");
+            }
+            return body;
+        }
+        if (response.getStatusCode().is4xxClientError()) {
+            throw new TalaoRefusedException(status, detail(response));
+        }
+        throw new TalaoUnavailableException("Talão answered " + status);
+    }
+
+    /** The problem's {@code detail}, or the status line when the body is not a problem. */
+    private static String detail(RestClient.RequestHeadersSpec.ConvertibleClientHttpResponse response) throws IOException {
+        try {
+            JsonNode problem = response.bodyTo(JsonNode.class);
+            if (problem != null && problem.hasNonNull("detail")) {
+                return problem.get("detail").asText();
+            }
+        } catch (RestClientException e) {
+            // Not JSON: fall back to the status.
+        }
+        return "HTTP " + response.getStatusCode().value();
+    }
+}

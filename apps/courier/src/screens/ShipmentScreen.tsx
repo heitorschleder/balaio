@@ -12,7 +12,7 @@ import { Button } from '../ui/Button';
 import { plural, streetLine, timeOfDay } from '../ui/format';
 import { Loading, LoadError } from '../ui/ListStates';
 import { Notice } from '../ui/Notice';
-import { StatusLabel } from '../ui/StatusLabel';
+import { StatusChip } from '../ui/StatusChip';
 
 export const FAILURE_REASONS: { reason: FailureReason; label: string }[] = [
   { reason: 'RECIPIENT_ABSENT', label: 'Recipient absent' },
@@ -88,7 +88,7 @@ export function ShipmentScreen() {
           <Text style={[styles.code, mono]} selectable accessibilityLabel={`Tracking code ${shipment.trackingCode}`}>
             {shipment.trackingCode}
           </Text>
-          <StatusLabel status={shipment.status} />
+          <StatusChip status={shipment.status} />
         </View>
         <Text style={styles.muted}>From {shipment.sellerName}</Text>
       </View>

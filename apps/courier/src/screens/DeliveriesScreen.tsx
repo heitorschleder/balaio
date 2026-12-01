@@ -8,7 +8,8 @@ import { useRemote } from '../session/useRemote';
 import { colors, space, text, weight } from '../theme';
 import { itemCount, plural } from '../ui/format';
 import { Empty, Loading, LoadError } from '../ui/ListStates';
-import { STATUS_TEXT, StatusLabel } from '../ui/StatusLabel';
+import { StatusChip } from '../ui/StatusChip';
+import { statusView } from '../ui/status';
 
 /** Packages assigned to this courier or on their way, with the full address. */
 export function DeliveriesScreen() {
@@ -37,7 +38,7 @@ function DeliveryRow({ shipment }: { shipment: CourierShipment }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${shipment.sellerName}, ${STATUS_TEXT[shipment.status]}, ${address.district}`}
+      accessibilityLabel={`${shipment.sellerName}, ${statusView(shipment.status).text}, ${address.district}`}
       onPress={() => router.push({ pathname: '/shipment/[id]', params: { id: shipment.id } })}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >
@@ -45,7 +46,7 @@ function DeliveryRow({ shipment }: { shipment: CourierShipment }) {
         <Text style={styles.seller} numberOfLines={1}>
           {shipment.sellerName}
         </Text>
-        <StatusLabel status={shipment.status} />
+        <StatusChip status={shipment.status} />
       </View>
       <Text style={styles.line} numberOfLines={1}>
         {`${address.street}, ${address.number} · ${address.district}`}

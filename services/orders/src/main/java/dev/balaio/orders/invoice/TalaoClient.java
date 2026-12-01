@@ -17,7 +17,8 @@ import org.springframework.web.client.RestClientException;
 
 /**
  * Talão's issuer and invoice API. Every failure is one of two kinds: {@link TalaoUnavailableException}
- * (network, 5xx; retry later) or {@link TalaoRefusedException} (4xx; the request itself is wrong).
+ * (network, 5xx, or a 4xx that is not one of Talão's problems; retry later) or {@link TalaoRefusedException}
+ * (a 4xx problem from Talão; the request itself is wrong).
  */
 @Component
 @ConditionalOnInvoicing
@@ -31,12 +32,18 @@ class TalaoClient {
     record Item(String sku, String description, String ncm, String cfop, long quantity, long unitPriceCents,
             long discountCents) {}
 
-    /** @param status {@code AUTHORIZED} or {@code REJECTED}; {@code rejection} only for REJECTED */
+    /**
+     * @param status {@code AUTHORIZED} or {@code REJECTED} for a new invoice; a replay can also return
+     *        {@code CANCELLED} (cancelled in Talão since). {@code rejection} only for REJECTED
+     */
     record TalaoInvoice(UUID id, String status, int series, long number, String accessKey, Rejection rejection) {}
 
     record Rejection(int code, String reason) {}
 
     private record Issuer(UUID id) {}
+
+    /** Every problem Talão answers has a {@code type} under this prefix. */
+    private static final String PROBLEM_TYPES = "https://talao.dev/problems/";
 
     private final RestClient http;
 
@@ -111,21 +118,24 @@ class TalaoClient {
             return body;
         }
         if (response.getStatusCode().is4xxClientError()) {
-            throw new TalaoRefusedException(status, detail(response));
+            JsonNode problem = problem(response);
+            if (problem != null && problem.path("type").asText("").startsWith(PROBLEM_TYPES)) {
+                String detail = problem.hasNonNull("detail") ? problem.get("detail").asText() : "HTTP " + status;
+                throw new TalaoRefusedException(status, detail);
+            }
+            // Not Talão's own refusal: most likely TALAO_URL points at something else. Nothing is wrong
+            // with the request, so it is retried until the URL is fixed rather than stored as FAILED.
+            throw new TalaoUnavailableException("Talão answered " + status + " without a Talão problem");
         }
         throw new TalaoUnavailableException("Talão answered " + status);
     }
 
-    /** The problem's {@code detail}, or the status line when the body is not a problem. */
-    private static String detail(RestClient.RequestHeadersSpec.ConvertibleClientHttpResponse response) throws IOException {
+    /** The body as JSON, or null when it is not JSON. */
+    private static JsonNode problem(RestClient.RequestHeadersSpec.ConvertibleClientHttpResponse response) {
         try {
-            JsonNode problem = response.bodyTo(JsonNode.class);
-            if (problem != null && problem.hasNonNull("detail")) {
-                return problem.get("detail").asText();
-            }
+            return response.bodyTo(JsonNode.class);
         } catch (RestClientException e) {
-            // Not JSON: fall back to the status.
+            return null;
         }
-        return "HTTP " + response.getStatusCode().value();
     }
 }

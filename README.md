@@ -265,7 +265,10 @@ second or two. The three sample sellers have sample fiscal profiles (CNPJ, state
 tax regime); other sellers' packages show "This seller does not issue invoices through Balaio yet."
 The order page shows each invoice's status, number, access key and an XML download. Without
 `TALAO_URL` (the default), nothing about invoices appears anywhere. With Talão down, orders confirm
-as usual and the invoices are issued once it is back (ADR 0016).
+as usual and the invoices are issued once it is back (ADR 0016). A `TALAO_URL` that points at
+something other than Talão counts as Talão down: only Talão's own refusals are stored as failed.
+Turning invoicing on invoices the paid orders Kafka still holds (7 days by default); older paid
+orders with a CPF stay "Issuing…", and orders without one show the missing CPF.
 
 | Sample seller | API key |
 |---|---|
@@ -470,7 +473,7 @@ accounts yet).
 | `PUT /carts/{id}/items/{productId}` | `{"quantity": 1..10}` sets the quantity; up to 30 products |
 | `DELETE /carts/{id}/items/{productId}` | |
 | `POST /carts/{id}/checkout` | `{"buyer": {"name", "email", "taxId"?}, "shippingAddress": {"recipient"?, "street", "number", "complement"?, "district", "city", "state" (UF), "postalCode" (CEP)}}`; `409 out-of-stock` names what is short and reserves nothing. `taxId` is the buyer's CPF for the invoice, with or without dots and dash; wrong check digits give `422 validation` |
-| `GET /orders/{id}` | Status, shipping address, lines at checkout prices, current payment, `expiresAt` while unpaid. With `TALAO_URL` set, a confirmed order has `invoices`: per seller `status` (`PENDING`, `AUTHORIZED`, `REJECTED`, `FAILED`, `SKIPPED`), `series`, `number` and `accessKey` once numbered, `reason` otherwise |
+| `GET /orders/{id}` | Status, shipping address, lines at checkout prices, current payment, `expiresAt` while unpaid. With `TALAO_URL` set, a confirmed order has `invoices`: per seller `status` (`PENDING`, `AUTHORIZED`, `REJECTED`, `FAILED`, `SKIPPED`), `series`, `number` and `accessKey` once numbered, `reason` otherwise. An order without a CPF is `SKIPPED` (`NO_TAX_ID`) from the start |
 | `GET /orders/{id}/invoices/{sellerId}/xml` | With `TALAO_URL` set: the invoice's XML from Talão; `404 invoice-not-found` when that seller has no numbered invoice on the order, `503 talao-unavailable` |
 | `POST /orders/{id}/payments` | Needs `Idempotency-Key`. `{"method": "PIX"}` or `{"method": "CARD", "card": {...}}`. 200 paid, 202 pending, 402 declined, 409 when the order or this payment ended unpaid, 503 retry with the same key |
 | `POST /orders/{id}/cancel` | Unpaid orders; `409` while a card payment is in progress |
@@ -521,8 +524,11 @@ malformed key never reaches the catalog, a catalog that is down or failing gives
 key is cached while a rejected one is not. Invoices (against a fake Talão): one authorized invoice
 per seller, CFOP inside and outside the seller's state, a redelivered event issuing nothing new, a
 crash after Talão answered replaying the same invoice, Talão down and then up, an issuer already in
-Talão found by CNPJ, skipped orders (no CPF, no profile, no NCM), rejections and refusals stored with
-their reason, the XML of another order's seller refused, and no consumer at all without `TALAO_URL`.
+Talão found by CNPJ, an issuer Talão lost registered again, skipped orders (no CPF, no profile, no
+NCM), rejections and refusals stored with their reason, a 404 that is not Talão's retried instead of
+stored, an invoice cancelled in Talão stored as failed, names and SKUs cut to 60 characters without
+splitting an emoji, a malformed event skipped, the XML of another order's seller refused, and no
+consumer at all without `TALAO_URL`.
 For shipping: redelivered and malformed events, eight couriers claiming
 one package (one wins), resent and out-of-order GPS batches, the public view hiding the address, and
 the WebSocket feed from snapshot to the close after delivery.

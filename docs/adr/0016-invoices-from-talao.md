@@ -54,16 +54,23 @@ Option 3: package `dev.balaio.orders.invoice`, consumer group `invoicing` on `ba
   is never issued again. The Talão call sends `Idempotency-Key: <orderId>`; Talão scopes keys per
   issuer, and the issuer is the seller, so the key is unique per invoice. If the process dies after
   Talão answered and before the row is stored, the redelivered event gets the same invoice back.
-- **Errors that cannot succeed are stored.** A 4xx from Talão (other than the 409 above) is stored
-  as `FAILED` with Talão's `detail`. A rejection by the sandbox tax authority is stored as
-  `REJECTED` with `"<code>: <reason>"`, with its number and access key.
+- **Errors that cannot succeed are stored.** A 4xx problem from Talão (other than the 409 above) is
+  stored as `FAILED` with Talão's `detail`. Only an `application/problem+json` whose `type` starts
+  with `https://talao.dev/problems/` counts: any other 4xx (a `TALAO_URL` pointing at another
+  service, say) is retried like Talão being down. A rejection by the sandbox tax authority is stored
+  as `REJECTED` with `"<code>: <reason>"`, with its number and access key. An invoice Talão returns
+  in any other status (a replay of one cancelled in Talão since) is stored as `FAILED` with
+  `Talão returned the invoice as <status>`, keeping its id, number and access key.
+- **Talão's 60-character limits.** The recipient's name and each SKU (the catalog allows 64) are cut
+  to 60 UTF-16 characters, Talão's count, one less when the cut would split an emoji.
 - **The buyer's CPF** is `buyer.taxId` in the checkout API: optional, so older clients keep working;
   when present it must have the right shape and check digits (422 `validation` otherwise), and it is
   stored as 11 digits in `customer_order.buyer_tax_id`. An order without it gets `SKIPPED` with
   `NO_TAX_ID`. The web checkout asks for it and requires it. `GET /orders/{id}` never returns it.
 - **Off when `TALAO_URL` is empty** (the default): no consumer, no XML endpoint, and
   `GET /orders/{id}` has no `invoices` field. With it set, a confirmed order lists one invoice per
-  seller, `PENDING` until its row exists.
+  seller, `PENDING` until its row exists, or `SKIPPED` / `NO_TAX_ID` from the start when the order
+  has no CPF (what the consumer would store).
 - **The XML goes through orders.** `GET /orders/{id}/invoices/{sellerId}/xml` fetches it from Talão
   for an invoice of that order (404 otherwise, 503 when Talão is down). The web app serves it as a
   download named `nfe-<access key>.xml`. Like the order itself, the order id is the capability.
@@ -82,6 +89,12 @@ Option 3: package `dev.balaio.orders.invoice`, consumer group `invoicing` on `ba
 - Simplified for the sandbox: the NCM is per category, not per product; fiscal profiles sit in the
   orders database and only the sample sellers have one (a seller settings page would own them);
   the Talão issuer id is cached in orders; there is no cancellation or correction letter.
+- Turning `TALAO_URL` on for the first time starts the `invoicing` group at the earliest offset
+  Kafka still keeps (7 days by default). Confirmed orders older than that never reach the consumer:
+  without a CPF they show `SKIPPED` anyway, with one they stay `PENDING`. Orders has no record of
+  when invoicing was turned on or of the topic's retention, so it cannot tell those apart from an
+  invoice still in flight; in the sandbox they stay `PENDING`. A backfill would call the issuer for
+  each such order (it only issues what has no row yet).
 - No inbox for this consumer: the `(order_id, seller_id)` key plays that role, and Talão's
   idempotency covers the gap between its answer and the insert.
 - The order page shows the invoices below the delivery section, refreshing while one is `PENDING`.

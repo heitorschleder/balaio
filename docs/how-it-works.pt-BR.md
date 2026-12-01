@@ -344,7 +344,8 @@ porta 8430 a partir do repositório dele e rode
 1. No checkout, o comprador informa o CPF (`buyer.taxId`). O app web confere formato e dígitos
    verificadores antes de chamar; o `orders` confere de novo e guarda só os 11 dígitos em
    `customer_order.buyer_tax_id`. A API aceita pedido sem CPF, para não quebrar clientes antigos; esse
-   pedido fica sem nota (`SKIPPED`, motivo `NO_TAX_ID`). O checkout também copia a categoria de cada
+   pedido fica sem nota (`SKIPPED`, motivo `NO_TAX_ID`), e `GET /orders/{id}` já mostra isso sem
+   esperar o consumidor. O checkout também copia a categoria de cada
    produto para `order_line.category_slug`.
 2. A saga confirma o pedido e grava `order.confirmed` no outbox, como antes. Nada muda no pagamento.
 3. Dentro do próprio `orders`, um consumidor no grupo `invoicing` lê o tópico `balaio.orders.v1`.
@@ -353,7 +354,9 @@ porta 8430 a partir do repositório dele e rode
 4. Para cada pacote de vendedor sem linha em `order_invoice`, ele monta a nota. O emitente vem de
    `seller_fiscal_profile` (só os três vendedores de exemplo têm perfil; os outros ficam com
    `SELLER_NOT_SET_UP`). O NCM vem da categoria (`Ncm.forCategory`); categoria sem NCM dá `NO_NCM`. O
-   CFOP é `5102` quando o vendedor está na UF da entrega e `6102` quando não está.
+   CFOP é `5102` quando o vendedor está na UF da entrega e `6102` quando não está. Nome do
+   destinatário e SKU são cortados em 60 caracteres (o limite do Talão; o catálogo aceita SKU de 64),
+   um a menos quando o corte partiria um emoji ao meio.
 5. Na primeira nota do vendedor, o `orders` cadastra o emitente no Talão e guarda o id em
    `talao_issuer_id`. Se o Talão responder 409 (o CNPJ já existe lá porque só o banco do Balaio foi
    zerado), o `orders` busca o emitente por CNPJ. No caso contrário (só o banco do Talão foi zerado),
@@ -382,15 +385,25 @@ cada pedido. O `orders` já tem tudo no banco dele.
   em vez de criar outra. As chaves do Talão valem por emitente, e o emitente é o vendedor, então o id
   do pedido basta.
 
-**Erros.** Rede fora ou 5xx do Talão: exceção, e o consumidor tenta de novo. Um 4xx nunca vai dar certo
-repetindo, então vira `FAILED` com o `detail` do Talão. Evento malformado é registrado no log e pulado,
-como no `shipping`.
+**Erros.** Rede fora ou 5xx do Talão: exceção, e o consumidor tenta de novo. Um 4xx do Talão nunca vai
+dar certo repetindo, então vira `FAILED` com o `detail` do Talão. Só conta como recusa do Talão um
+`application/problem+json` com `type` começando em `https://talao.dev/problems/`; qualquer outro 4xx
+(um `TALAO_URL` apontando para outro serviço, que responde um 404 qualquer) é tratado como Talão fora
+do ar e repetido, em vez de marcar notas como `FAILED` por erro de configuração. Se o Talão devolver a
+nota com outro status (um replay de uma nota cancelada à mão no Talão), ela vira `FAILED` com
+`Talão returned the invoice as CANCELLED`, guardando id, número e chave de acesso. Evento malformado é
+registrado no log e pulado, como no `shipping`.
+
+**Ligar o invoicing num ambiente que já tem pedidos.** O grupo `invoicing` começa no offset mais antigo
+que o Kafka ainda guarda (7 dias por padrão). Pedido confirmado antes disso nunca chega ao consumidor:
+sem CPF ele aparece `SKIPPED` mesmo assim; com CPF fica `PENDING`. O `orders` não sabe quando o
+invoicing foi ligado nem a retenção do tópico, então não distingue esse caso de uma nota a caminho. No
+sandbox eles ficam assim.
 
 **Simplificações de sandbox.** NCM por categoria, e não por produto. Perfil fiscal guardado no
 `orders` e só para os vendedores de exemplo (uma página de configurações do vendedor seria a dona
-disso). O id do emitente no Talão fica guardado no `orders`: se o banco do Talão for zerado e o do
-Balaio não, o id aponta para nada, o Talão responde 404 e as notas desse vendedor ficam `FAILED` até
-alguém limpar `talao_issuer_id`. Sem cancelamento nem carta de correção.
+disso). O id do emitente no Talão fica guardado no `orders` (se o Talão perder o emitente, o 404 faz
+o `orders` cadastrar de novo, como no passo 5). Sem cancelamento nem carta de correção.
 
 **Perguntas de entrevista que este código responde**
 - Por que o CPF não vai no evento? O log do Kafka guarda mensagens por dias e é lido por qualquer

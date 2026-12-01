@@ -21,6 +21,9 @@ public class OrderViews {
     private record AttemptRow(UUID id, String method, String status, String declineReason, String pixCopyPaste,
             Instant pixExpiresAt) {}
 
+    /** The reason the invoicing consumer stores for an order without a CPF. */
+    private static final String NO_TAX_ID = "NO_TAX_ID";
+
     private final OrderRepository orders;
     private final InvoiceRepository invoices;
     private final OrdersProperties properties;
@@ -64,7 +67,9 @@ public class OrderViews {
 
     /**
      * Null unless invoicing is on and the order is confirmed: then one entry per seller, in the order of the
-     * event's packages, PENDING until the invoicing consumer stores its result.
+     * event's packages, PENDING until the invoicing consumer stores its result. An order without a CPF shows
+     * what the consumer would store (SKIPPED, NO_TAX_ID) right away: an order confirmed before invoicing was
+     * on, or longer ago than Kafka keeps its event, never gets a row, and would otherwise stay PENDING.
      */
     private List<OrderView.Invoice> invoices(Order order, List<OrderRepository.Line> lines) {
         if (!properties.talao().enabled() || order.status() != OrderStatus.CONFIRMED) {
@@ -78,10 +83,15 @@ public class OrderViews {
                 .sorted(Map.Entry.<UUID, String>comparingByValue().thenComparing(Map.Entry.comparingByKey()))
                 .map(seller -> {
                     StoredInvoice invoice = stored.get(seller.getKey());
-                    return invoice == null
-                            ? new OrderView.Invoice(seller.getKey(), seller.getValue(), "PENDING", null, null, null, null)
-                            : new OrderView.Invoice(seller.getKey(), seller.getValue(), invoice.status().name(),
-                                    invoice.series(), invoice.number(), invoice.accessKey(), invoice.reason());
+                    if (invoice == null) {
+                        return order.buyerTaxId() == null
+                                ? new OrderView.Invoice(seller.getKey(), seller.getValue(), "SKIPPED", null, null, null,
+                                        NO_TAX_ID)
+                                : new OrderView.Invoice(seller.getKey(), seller.getValue(), "PENDING", null, null, null,
+                                        null);
+                    }
+                    return new OrderView.Invoice(seller.getKey(), seller.getValue(), invoice.status().name(),
+                            invoice.series(), invoice.number(), invoice.accessKey(), invoice.reason());
                 })
                 .toList();
     }

@@ -107,6 +107,26 @@ class TalaoClientTest {
     }
 
     @Test
+    void a404ThatIsNotATalaoProblemIsUnavailable() {
+        UUID issuer = TALAO.addIssuer(FakeTalao.newCnpj());
+        TALAO.notTalao(true);
+
+        assertThatThrownBy(() -> client.issue(issuer, UUID.randomUUID().toString(), request(issuer)))
+                .isInstanceOf(TalaoUnavailableException.class);
+        assertThatThrownBy(() -> client.registerIssuer(profile(FakeTalao.newCnpj())))
+                .isInstanceOf(TalaoUnavailableException.class);
+        assertThatThrownBy(() -> client.xml(UUID.randomUUID())).isInstanceOf(TalaoUnavailableException.class);
+    }
+
+    @Test
+    void anUnknownIssuerIsATalao404() {
+        UUID unknown = UUID.randomUUID();
+
+        assertThatThrownBy(() -> client.issue(unknown, UUID.randomUUID().toString(), request(unknown)))
+                .isInstanceOfSatisfying(TalaoRefusedException.class, e -> assertThat(e.status()).isEqualTo(404));
+    }
+
+    @Test
     void servesTheXml() {
         UUID issuer = TALAO.addIssuer(FakeTalao.newCnpj());
         var invoice = client.issue(issuer, UUID.randomUUID().toString(), request(issuer));

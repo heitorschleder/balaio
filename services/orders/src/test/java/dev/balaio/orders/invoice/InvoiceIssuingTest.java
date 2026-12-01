@@ -224,6 +224,69 @@ class InvoiceIssuingTest extends InvoicingTestBase {
     }
 
     @Test
+    void talaoUrlPointingElsewhereIsRetriedNotFailed() {
+        UUID seller = seller("MG");
+        UUID order = placeOrder(CPF, "PR", new Item(seller, "cafe", 4590, 1));
+        confirmQuietly(order);
+        TALAO.notTalao(true);
+
+        assertThatThrownBy(() -> issuer.issueFor(order)).isInstanceOf(TalaoUnavailableException.class);
+        assertThat(invoices(order)).isEmpty();
+    }
+
+    @Test
+    void longNameAndSkuAreCutTo60CharactersWithoutSplittingAnEmoji() {
+        UUID seller = seller("MG");
+        UUID order = placeOrder(CPF, "PR", new Item(seller, "cafe", 4590, 1));
+        confirmQuietly(order);
+        // The emoji is two chars at positions 59 and 60: cutting at 60 would leave half of it.
+        String a59 = "A".repeat(59);
+        jdbc.sql("UPDATE customer_order SET buyer_name = :n WHERE id = :o").param("n", a59 + "\uD83D\uDE00 Lima")
+                .param("o", order).update();
+        jdbc.sql("UPDATE order_line SET sku = :s WHERE order_id = :o").param("s", "S".repeat(64)).param("o", order)
+                .update();
+
+        issuer.issueFor(order);
+
+        JsonNode request = TALAO.invoice(invoice(order, seller).talaoInvoiceId()).request();
+        assertThat(request.get("recipient").get("name").asText()).isEqualTo(a59);
+        assertThat(firstItem(TALAO.invoice(invoice(order, seller).talaoInvoiceId())).get("sku").asText())
+                .isEqualTo("S".repeat(60));
+    }
+
+    @Test
+    void skuWithAnEmojiAtTheLimitKeepsItWhole() {
+        UUID seller = seller("MG");
+        UUID order = placeOrder(CPF, "PR", new Item(seller, "cafe", 4590, 1));
+        confirmQuietly(order);
+        String sku = "S".repeat(58) + "\uD83D\uDE00";
+        jdbc.sql("UPDATE order_line SET sku = :s WHERE order_id = :o").param("s", sku + "XYZ").param("o", order)
+                .update();
+
+        issuer.issueFor(order);
+
+        assertThat(firstItem(TALAO.invoice(invoice(order, seller).talaoInvoiceId())).get("sku").asText()).isEqualTo(sku);
+    }
+
+    @Test
+    void invoiceCancelledInTalaoIsStoredAsFailedWithItsNumber() {
+        UUID seller = seller("MG");
+        UUID order = placeOrder(CPF, "PR", new Item(seller, "cafe", 4590, 1));
+        confirmQuietly(order);
+        issuer.issueFor(order);
+        StoredInvoice issued = invoice(order, seller);
+        TALAO.cancel(issued.talaoInvoiceId());
+        // The row is gone (deleted by hand, or the crash before the insert) and the event is replayed.
+        jdbc.sql("DELETE FROM order_invoice WHERE order_id = :o").param("o", order).update();
+
+        issuer.issueFor(order);
+
+        assertThat(invoice(order, seller)).isEqualTo(new StoredInvoice(order, seller, InvoiceStatus.FAILED,
+                issued.talaoInvoiceId(), issued.series(), issued.number(), issued.accessKey(),
+                "Talão returned the invoice as CANCELLED"));
+    }
+
+    @Test
     void listenerIssuesForAConfirmedOrderEndToEnd() {
         UUID seller = seller("SP");
         UUID order = placeOrder(CPF, "PR", new Item(seller, "moda", 8900, 1));

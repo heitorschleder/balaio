@@ -30,8 +30,11 @@ class InvoiceIssuer {
     static final String SELLER_NOT_SET_UP = "SELLER_NOT_SET_UP";
     static final String NO_NCM = "NO_NCM";
 
-    /** Talão (like the NF-e) takes at most 60 characters for the recipient's name. */
-    private static final int MAX_RECIPIENT_NAME = 60;
+    /**
+     * Talão (like the NF-e) takes at most 60 characters for the recipient's name and an item's SKU; the
+     * catalog allows longer SKUs (64).
+     */
+    private static final int MAX_TEXT = 60;
     private static final int SERIES = 1;
 
     private static final Logger log = LoggerFactory.getLogger(InvoiceIssuer.class);
@@ -95,12 +98,10 @@ class InvoiceIssuer {
         // Within the seller's state the sale is 5102, to another state 6102.
         String cfop = profile.uf().equals(address.state()) ? "5102" : "6102";
         var items = lines.stream()
-                .map(line -> new TalaoClient.Item(line.sku(), line.title(), Ncm.forCategory(line.categorySlug()), cfop,
+                .map(line -> new TalaoClient.Item(cut(line.sku()), line.title(), Ncm.forCategory(line.categorySlug()), cfop,
                         line.quantity(), line.unitPriceMinor(), 0))
                 .toList();
-        String name = order.buyerName().length() > MAX_RECIPIENT_NAME
-                ? order.buyerName().substring(0, MAX_RECIPIENT_NAME).strip()
-                : order.buyerName();
+        String name = cut(order.buyerName());
         try {
             var recipient = new TalaoClient.Recipient(order.buyerTaxId(), name, address.state());
             TalaoClient.TalaoInvoice invoice;
@@ -116,13 +117,49 @@ class InvoiceIssuer {
                         profile.talaoIssuerId(), sellerId);
                 invoice = issueAs(register(profile), order.id(), recipient, items);
             }
-            String reason = invoice.rejection() == null ? null
-                    : invoice.rejection().code() + ": " + invoice.rejection().reason();
-            return new StoredInvoice(order.id(), sellerId, InvoiceStatus.valueOf(invoice.status()), invoice.id(),
-                    invoice.series(), invoice.number(), invoice.accessKey(), reason);
+            return stored(order.id(), sellerId, invoice);
         } catch (TalaoRefusedException e) {
             return new StoredInvoice(order.id(), sellerId, InvoiceStatus.FAILED, null, null, null, null, e.detail());
         }
+    }
+
+    /**
+     * AUTHORIZED and REJECTED are stored as they are. Any other status can only come from a replay of an
+     * invoice changed in Talão since (cancelled by hand): it is stored as FAILED, which no retry changes,
+     * keeping Talão's id, number and access key so the invoice can still be found there.
+     */
+    private static StoredInvoice stored(UUID orderId, UUID sellerId, TalaoClient.TalaoInvoice invoice) {
+        InvoiceStatus status;
+        String reason;
+        switch (invoice.status()) {
+            case "AUTHORIZED" -> {
+                status = InvoiceStatus.AUTHORIZED;
+                reason = null;
+            }
+            case "REJECTED" -> {
+                status = InvoiceStatus.REJECTED;
+                reason = invoice.rejection() == null ? null
+                        : invoice.rejection().code() + ": " + invoice.rejection().reason();
+            }
+            default -> {
+                status = InvoiceStatus.FAILED;
+                reason = "Talão returned the invoice as " + invoice.status();
+            }
+        }
+        return new StoredInvoice(orderId, sellerId, status, invoice.id(), invoice.series(), invoice.number(),
+                invoice.accessKey(), reason);
+    }
+
+    /**
+     * {@code text} cut to Talão's {@link #MAX_TEXT} characters. Talão counts UTF-16 chars and refuses half an
+     * emoji, so a cut that would split a surrogate pair drops the whole code point instead.
+     */
+    private static String cut(String text) {
+        if (text.length() <= MAX_TEXT) {
+            return text;
+        }
+        int end = Character.isHighSurrogate(text.charAt(MAX_TEXT - 1)) ? MAX_TEXT - 1 : MAX_TEXT;
+        return text.substring(0, end).strip();
     }
 
     private TalaoClient.TalaoInvoice issueAs(UUID issuerId, UUID orderId, TalaoClient.Recipient recipient,

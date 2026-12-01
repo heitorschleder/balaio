@@ -74,6 +74,18 @@ class OrderInvoicesApiTest extends InvoicingTestBase {
     }
 
     @Test
+    void confirmedOrderWithoutCpfIsSkippedBeforeTheConsumerSeesIt() {
+        // Like an order confirmed before invoicing was turned on: no event will ever reach the consumer.
+        UUID seller = seller("SP");
+        UUID order = placeOrder(null, "PR", new Item(seller, "moda", 8900, 1));
+        confirmQuietly(order);
+
+        JsonNode invoice = getOrder(order).get("invoices").get(0);
+        assertThat(invoice.get("status").asText()).isEqualTo("SKIPPED");
+        assertThat(invoice.get("reason").asText()).isEqualTo("NO_TAX_ID");
+    }
+
+    @Test
     void xmlIsServedForTheOrdersOwnInvoice() {
         UUID seller = seller("SP");
         UUID order = placeOrder(CPF, "PR", new Item(seller, "moda", 8900, 1));

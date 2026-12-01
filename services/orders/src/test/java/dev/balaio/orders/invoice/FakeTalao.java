@@ -42,6 +42,7 @@ final class FakeTalao {
     private int issuerRegistrations;
     private int creations;
     private boolean down;
+    private boolean notTalao;
     private Refusal nextRefusal;
     private Rejection nextRejection;
 
@@ -82,6 +83,16 @@ final class FakeTalao {
 
     synchronized void down(boolean down) {
         this.down = down;
+    }
+
+    /** Every request answers a plain 404 page, as another service at a wrong {@code TALAO_URL} would. */
+    synchronized void notTalao(boolean notTalao) {
+        this.notTalao = notTalao;
+    }
+
+    /** Talão's operator cancelled the invoice: replays of its request now return it as CANCELLED. */
+    synchronized void cancel(UUID invoiceId) {
+        invoices.get(invoiceId).view().put("status", "CANCELLED");
     }
 
     /** The next {@code POST /invoices} answers {@code status} with a problem carrying {@code detail}. */
@@ -129,6 +140,7 @@ final class FakeTalao {
 
     synchronized void reset() {
         down = false;
+        notTalao = false;
         nextRefusal = null;
         nextRejection = null;
     }
@@ -138,6 +150,10 @@ final class FakeTalao {
             synchronized (this) {
                 if (down) {
                     send(exchange, 503, "application/problem+json", "{\"title\":\"Service Unavailable\",\"status\":503}");
+                    return;
+                }
+                if (notTalao) {
+                    send(exchange, 404, "text/html", "<html><body><h1>404 Not Found</h1></body></html>");
                     return;
                 }
                 String method = exchange.getRequestMethod();

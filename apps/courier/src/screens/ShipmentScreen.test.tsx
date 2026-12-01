@@ -197,9 +197,10 @@ describe('ShipmentScreen', () => {
     const client = fakeClient({ get: jest.fn(async () => shipment({ status: 'PICKED_UP' })) });
     await render(withSession(<ShipmentScreen />, { client }));
 
-    expect(await screen.findByLabelText('Claimed, done')).toBeTruthy();
-    expect(screen.getByLabelText('Picked up, current step')).toBeTruthy();
-    expect(screen.getByLabelText('Delivered, next')).toBeTruthy();
+    // List items, so the web build renders <li> and screen readers honour the name; the time is spoken too.
+    expect(await screen.findByRole('listitem', { name: 'Claimed, done' })).toBeTruthy();
+    expect(screen.getByRole('listitem', { name: /^Picked up, current step, \d\d:\d\d$/ })).toBeTruthy();
+    expect(screen.getByRole('listitem', { name: 'Delivered, next' })).toBeTruthy();
   });
 
   it('ends the timeline with the failure and its reason', async () => {
@@ -208,7 +209,7 @@ describe('ShipmentScreen', () => {
     });
     await render(withSession(<ShipmentScreen />, { client }));
 
-    expect(await screen.findByLabelText('Delivery failed: recipient absent')).toBeTruthy();
+    expect(await screen.findByRole('listitem', { name: /^Delivery failed: recipient absent, \d\d:\d\d$/ })).toBeTruthy();
   });
 
   it('has no timeline for a package that was given back', async () => {
@@ -219,6 +220,7 @@ describe('ShipmentScreen', () => {
     expect(screen.queryByLabelText(/^Claimed/)).toBeNull();
   });
 
+  // The native renderer never folds an icon into a button's name; the web e2e (role + name) is the real guard.
   it('keeps the action names the same with their icons', async () => {
     const client = fakeClient({ get: jest.fn(async () => shipment({ status: 'PICKED_UP' })) });
     await render(withSession(<ShipmentScreen />, { client }));

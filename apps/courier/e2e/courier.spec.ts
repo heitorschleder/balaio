@@ -25,6 +25,10 @@ test.describe('courier app', () => {
     await page.getByRole('button', { name: 'Confirm pickup' }).click();
 
     await expect(page.getByText('Sandbox GPS · simulated route')).toBeVisible();
+    // Each step is a list item with its state in its name, so screen readers hear more than the dot's colour.
+    await expect(page.getByRole('listitem', { name: 'Claimed, done' })).toBeVisible();
+    await expect(page.getByRole('listitem', { name: /^Picked up, current step, \d{2}:\d{2}$/ })).toBeVisible();
+    await expect(page.getByRole('listitem', { name: 'Delivered, next' })).toBeVisible();
     await expect(page.getByText(/^Last point sent \d{2}:\d{2}:\d{2}$/)).toBeVisible({ timeout: 15_000 });
     const onTheWay = await tracking(trackingCode);
     expect(onTheWay.status).toBe('PICKED_UP');

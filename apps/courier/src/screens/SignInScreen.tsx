@@ -10,7 +10,7 @@ import { KEY_FORMAT, useSession } from '../session/SessionContext';
 import { colors, controlHeight, mono, radius, space, text, weight } from '../theme';
 import { BalaioMark } from '../ui/BalaioMark';
 import { Button } from '../ui/Button';
-import { Icon } from '../ui/Icon';
+import { Icon, ICON_SIZE } from '../ui/Icon';
 import { Notice } from '../ui/Notice';
 
 export function SignInScreen() {
@@ -56,24 +56,24 @@ export function SignInScreen() {
                 Courier key
               </Text>
               <View style={styles.inputWrap}>
-                <View style={styles.adornment}>
+                <View style={styles.adornment} pointerEvents="none">
                   <Icon icon={KeyRound} color={colors.textMuted} />
                 </View>
                 <TextInput
-                accessibilityLabel="Courier key"
-                accessibilityLabelledBy="courier-key-label"
-                autoCapitalize="none"
-                autoComplete="off"
-                autoCorrect={false}
-                editable={!busy}
-                onChangeText={setKey}
-                onSubmitEditing={() => void submit()}
-                placeholder="ck_test_…"
-                placeholderTextColor={colors.textMuted}
-                returnKeyType="go"
-                spellCheck={false}
-                style={styles.input}
-                value={key}
+                  accessibilityLabel="Courier key"
+                  accessibilityLabelledBy="courier-key-label"
+                  autoCapitalize="none"
+                  autoComplete="off"
+                  autoCorrect={false}
+                  editable={!busy}
+                  onChangeText={setKey}
+                  onSubmitEditing={() => void submit()}
+                  placeholder="ck_test_…"
+                  placeholderTextColor={colors.textMuted}
+                  returnKeyType="go"
+                  spellCheck={false}
+                  style={styles.input}
+                  value={key}
                 />
               </View>
             </View>
@@ -126,7 +126,7 @@ const styles = StyleSheet.create({
   adornment: { position: 'absolute', left: space(3), zIndex: 1 },
   input: {
     minHeight: controlHeight,
-    paddingLeft: space(3) + 20 + space(2),
+    paddingLeft: space(3) + ICON_SIZE.md + space(2),
     borderWidth: 1,
     borderColor: colors.borderStrong,
     borderRadius: radius,

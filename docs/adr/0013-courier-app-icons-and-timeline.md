@@ -23,8 +23,8 @@ The web app uses Trama, which is React DOM only, so the app cannot share its com
 - **The timeline has one time.** The courier API returns `updatedAt`, not a time per step, so only the
   latest step shows a time. Adding per-step times would mean exposing shipping's event timeline on
   the courier API; the buyer tracking page (ADR 0011) already shows it, and a courier does not need it.
-- **The next step is the large button.** Claim, confirm pickup and mark delivered are 56 px tall
-  with an icon; secondary actions keep the 44 px height.
+- **The next step is the large button.** Sign in, confirm pickup and mark delivered are 56 px tall
+  with an icon; secondary actions, and Claim inside the dense Available rows, keep the 44 px height.
 - **Icons are generated.** `scripts/app-icons.mjs` draws the app icon, the Android adaptive layers,
   the favicon and the splash image from the Balaio mark with the Chromium Playwright already installs.
   The splash is the mark in the accent on the app background (`expo-splash-screen` plugin).

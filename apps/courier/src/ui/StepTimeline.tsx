@@ -14,7 +14,10 @@ const DOT: Record<StepState, { bg: string; fg: string; border: string }> = {
 
 const DOT_SIZE = 32;
 
-/** Claimed → picked up → delivered, one row per step; each row is read as one sentence ("Picked up, current step"). */
+/**
+ * Claimed → picked up → delivered, one list item per step, read as one sentence ("Picked up, current step, 14:05").
+ * The role matters on the web: react-native-web renders <li>, and screen readers ignore a name on a plain <div>.
+ */
 export function StepTimeline({ steps }: { steps: TimelineStep[] }) {
   if (steps.length === 0) return null;
   return (
@@ -23,7 +26,13 @@ export function StepTimeline({ steps }: { steps: TimelineStep[] }) {
         const dot = DOT[step.state];
         const last = i === steps.length - 1;
         return (
-          <View key={step.key} accessible accessibilityLabel={step.spoken} style={styles.row}>
+          <View
+            key={step.key}
+            accessible
+            accessibilityRole="listitem"
+            accessibilityLabel={step.at ? `${step.spoken}, ${timeOfDay(step.at)}` : step.spoken}
+            style={styles.row}
+          >
             <View style={styles.rail}>
               <View style={[styles.dot, { backgroundColor: dot.bg, borderColor: dot.border }]}>
                 <Icon icon={step.icon} size="sm" color={dot.fg} />

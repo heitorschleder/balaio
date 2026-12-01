@@ -10,7 +10,7 @@ type Props = {
   label: string;
   onPress: () => void;
   variant?: Variant;
-  /** `large` is for the one next step on a screen (claim, pickup, delivered): a thumb-sized target. */
+  /** `large` is for the one next step on a screen (sign in, pickup, delivered): a thumb-sized target. */
   size?: 'regular' | 'large';
   /** Drawn before the label; the label stays the button's name. */
   icon?: LucideIcon;

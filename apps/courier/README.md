@@ -66,7 +66,8 @@ first. That writes delivery events on those sandbox orders, which is why it is o
 ## App icon and splash
 
 `assets/icon.png`, the Android adaptive layers, `favicon.png` and `splash-icon.png` are drawn from the
-Balaio mark by a script (ADR 0013). After changing the mark (`src/ui/BalaioMark.tsx`), run:
+Balaio mark by a script (ADR 0013). The script keeps its own copy of the mark's paths: after changing
+the mark, edit `MARK_PATHS` in `scripts/app-icons.mjs` (and `src/ui/BalaioMark.tsx`), then run:
 
 ```bash
 node scripts/app-icons.mjs     # uses the Chromium installed for the e2e tests (npx playwright install chromium)

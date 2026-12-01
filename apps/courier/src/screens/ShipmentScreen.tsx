@@ -98,6 +98,7 @@ export function ShipmentScreen() {
   }
   const mineStill = shipment.status !== 'READY_FOR_PICKUP';
   const { address } = shipment;
+  const steps = timelineSteps(shipment.status, shipment.updatedAt, failureLabel(shipment.failureReason));
 
   return (
     <ScrollView contentContainerStyle={styles.page}>
@@ -117,9 +118,9 @@ export function ShipmentScreen() {
       {notice && <Notice tone="warning">{mineStill ? notice : NOT_YOURS}</Notice>}
       {!notice && !mineStill && <Notice tone="warning">{NOT_YOURS}</Notice>}
 
-      {mineStill && (
+      {mineStill && steps.length > 0 && (
         <View style={styles.card}>
-          <StepTimeline steps={timelineSteps(shipment.status, shipment.updatedAt, failureLabel(shipment.failureReason))} />
+          <StepTimeline steps={steps} />
         </View>
       )}
 

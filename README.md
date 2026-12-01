@@ -245,6 +245,15 @@ merchant key; `VINTEM_BASE_URL` and `VINTEM_API_KEY` change them. The sandbox lo
 catalog: three sample sellers and 41 sample products, all labeled "(sample)", and one sample courier.
 OpenSearch and Kafka are not published to the host.
 
+### Node version
+
+The web app and the courier app run on Node 22 (22.13 or newer). The root `.nvmrc` says so, so
+`nvm use` (or `fnm use`) in the repository picks it, and CI reads the same file. Both apps set
+`engine-strict`, so `npm ci` on another major stops at once with npm's `notsup` error. Node 26, for
+one, breaks `next build` while prerendering. `docker compose up` needs no local Node: the web image
+builds on `node:22-alpine`. `bash scripts/check-node-version.test.sh` checks that the Dockerfile,
+both `package.json` files and the CI workflow agree with `.nvmrc`.
+
 ### Invoices with Talão
 
 Paid orders get invoices when the orders service knows where
@@ -426,7 +435,7 @@ checks this: it writes a record, recreates the broker container and expects the 
 ### The courier app
 
 [`apps/courier`](apps/courier/README.md) does the same steps from a phone. Start it with
-`cd apps/courier && npm ci && npm start` (Node 22.13+), open it in a simulator or the browser, and sign
+`cd apps/courier && npm ci && npm start` (Node 22, see "Node version" below), open it in a simulator or the browser, and sign
 in with the sample courier key. Claim the package in Available, confirm pickup, and the app sends a
 sandbox GPS point every 5 seconds. The tracking socket above receives each one. Points recorded
 without a connection wait on the phone and go out when it is back.
@@ -537,7 +546,7 @@ The courier app has its own checks, run from `apps/courier`: `npm run lint && np
 (Jest screen tests with a fake API, plus the position queue offline, after a restart and with lost
 answers), and `npm run e2e`, which drives the web build against compose (see its README).
 
-Web app (`apps/web`, Node 20):
+Web app (`apps/web`, Node 22, see [Node version](#node-version)):
 
 ```bash
 cd apps/web

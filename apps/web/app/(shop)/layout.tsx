@@ -4,6 +4,7 @@ import { Icon, SandboxTag } from "@heitorschleder/trama";
 import { ShoppingCart, Store } from "lucide-react";
 import { BalaioMark } from "@/components/BalaioMark";
 import { currentCart } from "@/lib/cart-cookie";
+import { widgetScriptUrl } from "@/lib/prosa-widget";
 import { SANDBOX_DESCRIPTION } from "@/lib/sandbox";
 import { HeaderSearch, HeaderSearchFallback } from "./HeaderSearch";
 import { ProsaWidget } from "./ProsaWidget";
@@ -22,6 +23,8 @@ async function cartUnits(): Promise<number | null> {
 
 export default async function ShopLayout({ children }: { children: ReactNode }) {
   const units = await cartUnits();
+  // Read on each request (the layout is dynamic: it reads the cart cookie), never baked into the build.
+  const widgetSrc = widgetScriptUrl(process.env.PROSA_WIDGET_URL);
   const itemsText = units === 1 ? "1 item" : `${units} items`;
   return (
     <div className={styles.shell}>
@@ -59,8 +62,8 @@ export default async function ShopLayout({ children }: { children: ReactNode }) 
           </nav>
         </div>
       </header>
-      <main className={styles.content}>{children}</main>
-      <ProsaWidget />
+      <main className={widgetSrc ? `${styles.content} ${styles.contentWithChat}` : styles.content}>{children}</main>
+      {widgetSrc ? <ProsaWidget src={widgetSrc} /> : null}
     </div>
   );
 }

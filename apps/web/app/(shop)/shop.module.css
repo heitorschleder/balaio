@@ -136,6 +136,11 @@
   padding: var(--space-5) var(--space-4) var(--space-8);
 }
 
+/* Prosa's launcher is fixed 16 px above the bottom edge and 44 px tall; the end of the page scrolls clear of it. */
+.contentWithChat {
+  padding-bottom: calc(16px + 44px + var(--space-5));
+}
+
 @media (min-width: 760px) {
   .bar {
     grid-template-columns: auto minmax(0, 1fr) auto;

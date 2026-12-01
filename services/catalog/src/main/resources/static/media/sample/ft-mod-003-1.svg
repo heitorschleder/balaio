@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 480" width="480" height="480" role="img" aria-label="Sample image: Bolsa de lona com bolso interno">
+<title>Sample image: Bolsa de lona com bolso interno</title>
+<rect width="480" height="480" fill="#ece3e1"/>
+<ellipse cx="240" cy="400" rx="150" ry="18" fill="#00000014"/>
+<g><path stroke="#3b332a" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" fill="#c9b79c" d="M140 210 L340 210 L320 390 L160 390 Z"/><path stroke="#3b332a" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" fill="none" d="M190 210 C190 120 290 120 290 210"/><rect stroke="#3b332a" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" fill="#ffffff99" x="205" y="290" width="70" height="50" rx="4"/></g>
+<rect x="16" y="16" width="132" height="30" rx="15" fill="#ffffffcc"/><text x="82" y="36" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif" font-size="15" font-weight="600" fill="#3b332a" text-anchor="middle">Sample image</text>
+</svg>

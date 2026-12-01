@@ -112,6 +112,7 @@ public class ProductRepository {
                         rs.getString("currency"),
                         new PublicProduct.SellerSummary(rs.getObject("seller_id", UUID.class),
                                 rs.getString("seller_slug"), rs.getString("seller_name")),
+                        List.of(),
                         rs.getTimestamp("updated_at").toInstant()))
                 .optional();
     }

@@ -39,4 +39,26 @@ class SampleCatalogSeedTest extends IntegrationTestBase {
         JsonNode seller = api().get().uri("/sellers/oficina-norte").retrieve().body(JsonNode.class);
         assertThat(seller.get("activeProducts").asLong()).isEqualTo(12);
     }
+
+    @Test
+    void sampleImagesLoadAndAreServed() {
+        new ResourceDatabasePopulator(new ClassPathResource("db/seed/R__sample_catalog.sql")).execute(dataSource);
+        var images = new ResourceDatabasePopulator(new ClassPathResource("db/seed/R__sample_product_images.sql"));
+        images.execute(dataSource);
+        images.execute(dataSource); // safe to re-run
+
+        var urls = jdbc.sql("""
+                SELECT url FROM product_image
+                 WHERE product_id::text LIKE '00000000-0000-4000-b200-%' ORDER BY product_id, position""")
+                .query(String.class).list();
+        assertThat(urls).hasSize(82);
+        assertThat(urls).allMatch(url -> url.startsWith("/media/sample/"));
+        for (String url : urls) {
+            assertThat(new ClassPathResource("static" + url).exists()).as(url).isTrue();
+        }
+        var served = api().get().uri(urls.get(0)).retrieve().toEntity(String.class);
+        assertThat(served.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(served.getHeaders().getContentType().toString()).startsWith("image/svg+xml");
+        assertThat(served.getBody()).contains("Sample image");
+    }
 }

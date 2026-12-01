@@ -26,6 +26,7 @@ Para uma leitura em inglês, com as decisões e o que a revisão pegou, veja o
 | Estoque | `services/orders` | Estoque: livro de movimentos e ajustes | [0007](adr/0007-inventory-stays-in-orders.md) |
 | Eventos do pedido | `services/orders`, `libs/reliability` | Do pedido pago à entrega | [0008](adr/0008-order-events-over-kafka.md) |
 | Entregas e rastreio | `services/shipping` | Entregas, entregadores e rastreio ao vivo | [0009](adr/0009-shipments-and-live-tracking.md) |
+| Notas fiscais (Talão) | `services/orders` (`invoice/`), `apps/web` | Notas fiscais com o Talão | [0016](adr/0016-invoices-from-talao.md) |
 | App do entregador | `apps/courier` | O app do entregador | [0010](adr/0010-courier-app.md) |
 | Loja e painel | `apps/web` | Loja e painel do vendedor | [0006](adr/0006-web-app.md) |
 
@@ -326,6 +327,94 @@ um grupo de consumidores por instância.
 - Como escalar o WebSocket para várias instâncias? Broadcast entre instâncias, e cada uma empurra
   para as próprias conexões.
 
+## Notas fiscais com o Talão
+
+Uma venda no Brasil precisa de nota fiscal (NF-e). Num marketplace em que cada vendedor vende o que é
+dele (3P), cada vendedor emite a nota da sua parte: um pedido com dois vendedores gera duas notas. Quem
+faz o papel do emissor e da Sefaz é o Talão, um sandbox em outro repositório. Ele cadastra emitentes
+por CNPJ, numera as notas por emitente e série, autoriza ou rejeita e devolve o XML. Nada disso tem
+valor fiscal (ADR 0016).
+
+**Liga e desliga.** Tudo depende de `TALAO_URL`. Vazia (o padrão), o `orders` não cria o consumidor
+nem o endpoint do XML, e `GET /orders/{id}` não tem o campo `invoices`. Para ligar, suba o Talão na
+porta 8430 a partir do repositório dele e rode
+`TALAO_URL=http://host.docker.internal:8430 docker compose up -d`.
+
+**O fluxo.**
+1. No checkout, o comprador informa o CPF (`buyer.taxId`). O app web confere formato e dígitos
+   verificadores antes de chamar; o `orders` confere de novo e guarda só os 11 dígitos em
+   `customer_order.buyer_tax_id`. A API aceita pedido sem CPF, para não quebrar clientes antigos; esse
+   pedido fica sem nota (`SKIPPED`, motivo `NO_TAX_ID`), e `GET /orders/{id}` já mostra isso sem
+   esperar o consumidor. O checkout também copia a categoria de cada
+   produto para `order_line.category_slug`.
+2. A saga confirma o pedido e grava `order.confirmed` no outbox, como antes. Nada muda no pagamento.
+3. Dentro do próprio `orders`, um consumidor no grupo `invoicing` lê o tópico `balaio.orders.v1`.
+   Do evento ele só usa o id do pedido. O resto, inclusive o CPF, vem do banco do `orders`: o CPF
+   nunca passa pelo Kafka.
+4. Para cada pacote de vendedor sem linha em `order_invoice`, ele monta a nota. O emitente vem de
+   `seller_fiscal_profile` (só os três vendedores de exemplo têm perfil; os outros ficam com
+   `SELLER_NOT_SET_UP`). O NCM vem da categoria (`Ncm.forCategory`); categoria sem NCM dá `NO_NCM`. O
+   CFOP é `5102` quando o vendedor está na UF da entrega e `6102` quando não está. Nome do
+   destinatário e SKU são cortados em 60 caracteres (o limite do Talão; o catálogo aceita SKU de 64),
+   um a menos quando o corte partiria um emoji ao meio.
+5. Na primeira nota do vendedor, o `orders` cadastra o emitente no Talão e guarda o id em
+   `talao_issuer_id`. Se o Talão responder 409 (o CNPJ já existe lá porque só o banco do Balaio foi
+   zerado), o `orders` busca o emitente por CNPJ. No caso contrário (só o banco do Talão foi zerado),
+   o `POST /invoices` responde 404 porque o id guardado não existe mais; o `orders` cadastra o
+   vendedor de novo, guarda o id novo e emite com ele.
+6. A chamada que emite usa `Idempotency-Key: <id do pedido>`. O resultado (`AUTHORIZED`, ou `REJECTED`
+   com `"<código>: <motivo>"`) vira uma linha em `order_invoice`.
+7. A página do pedido lista uma nota por vendedor: status, número e série, a chave de acesso em grupos
+   de 4 e o link "Download XML". O link passa pelo app web, que pede o XML ao `orders`, que pede ao
+   Talão. Enquanto a nota está `PENDING`, a página se atualiza a cada 5 s.
+
+**Por que um consumidor no `orders` e não uma chamada na confirmação?** Chamar o Talão antes do commit
+faria um Talão fora do ar segurar um pedido pago. Chamar depois do commit perde a nota se o processo
+cair no meio, o mesmo problema que o outbox resolve para as entregas. Lendo do Kafka, o Talão fora do
+ar só atrasa a nota: o consumidor tenta de novo a cada 2 s, sem limite, e a nota sai quando ele volta.
+
+**Por que não um serviço novo de notas?** Ele precisaria do CPF, dos preços e das categorias. Ou
+isso iria no evento, e o CPF ficaria guardado no log do Kafka, ou ele chamaria o `orders` de volta a
+cada pedido. O `orders` já tem tudo no banco dele.
+
+**Nunca duas notas para o mesmo pacote.** São duas travas:
+- A chave primária `(order_id, seller_id)` em `order_invoice`. Uma linha que existe é final e não é
+  emitida de novo, então um evento reentregue não faz nada.
+- A chave de idempotência no Talão. Se o processo cair depois que o Talão respondeu e antes do insert,
+  a linha não existe; o evento volta, a chamada repete com a mesma chave e o Talão devolve a mesma nota
+  em vez de criar outra. As chaves do Talão valem por emitente, e o emitente é o vendedor, então o id
+  do pedido basta.
+
+**Erros.** Rede fora ou 5xx do Talão: exceção, e o consumidor tenta de novo. Um 4xx do Talão nunca vai
+dar certo repetindo, então vira `FAILED` com o `detail` do Talão. Só conta como recusa do Talão um
+`application/problem+json` com `type` começando em `https://talao.dev/problems/`; qualquer outro 4xx
+(um `TALAO_URL` apontando para outro serviço, que responde um 404 qualquer) é tratado como Talão fora
+do ar e repetido, em vez de marcar notas como `FAILED` por erro de configuração. Se o Talão devolver a
+nota com outro status (um replay de uma nota cancelada à mão no Talão), ela vira `FAILED` com
+`Talão returned the invoice as CANCELLED`, guardando id, número e chave de acesso. Evento malformado é
+registrado no log e pulado, como no `shipping`.
+
+**Ligar o invoicing num ambiente que já tem pedidos.** O grupo `invoicing` começa no offset mais antigo
+que o Kafka ainda guarda (7 dias por padrão). Pedido confirmado antes disso nunca chega ao consumidor:
+sem CPF ele aparece `SKIPPED` mesmo assim; com CPF fica `PENDING`. O `orders` não sabe quando o
+invoicing foi ligado nem a retenção do tópico, então não distingue esse caso de uma nota a caminho. No
+sandbox eles ficam assim.
+
+**Simplificações de sandbox.** NCM por categoria, e não por produto. Perfil fiscal guardado no
+`orders` e só para os vendedores de exemplo (uma página de configurações do vendedor seria a dona
+disso). O id do emitente no Talão fica guardado no `orders` (se o Talão perder o emitente, o 404 faz
+o `orders` cadastrar de novo, como no passo 5). Sem cancelamento nem carta de correção.
+
+**Perguntas de entrevista que este código responde**
+- Por que o CPF não vai no evento? O log do Kafka guarda mensagens por dias e é lido por qualquer
+  consumidor do tópico. O consumidor só precisa do id do pedido e lê o resto do banco dono do dado.
+- O que acontece se o Talão cair no meio da emissão? A confirmação do pedido não depende dele. A nota
+  sai quando ele voltar, e a chave de idempotência evita a nota duplicada.
+- Por que não usar inbox, como no `shipping`? A chave `(pedido, vendedor)` já faz o papel: ela registra
+  o resultado, não só a mensagem.
+- Como o mesmo vendedor emite notas em pedidos diferentes sem colisão de chave? O Talão separa as chaves
+  por emitente, e a chave é o id do pedido.
+
 ## O app do entregador
 
 `apps/courier` é um app React Native com Expo (SDK 58) e Expo Router. O mesmo código roda em iOS,
@@ -401,6 +490,10 @@ acabou: a action devolve uma chave nova, e o próximo cartão é um pagamento no
 chega (timeout, 503), o pedido já está `PAYMENT_PENDING`: a página diz que o resultado está pendente
 e se atualiza, e o serviço de pedidos recusa outro pagamento até o reconciliador resolver o
 primeiro. O botão fica desabilitado enquanto a action roda.
+
+**CPF.** O checkout pede o CPF do comprador ("Goes on the invoice."). A action confere formato e dígitos
+verificadores com `lib/cpf.ts`, a mesma regra do `Cpf.java` do `orders`, e recusa sem chamar o serviço.
+Veja "Notas fiscais com o Talão".
 
 **Endereço de entrega.** O checkout pede CEP, UF, cidade, bairro, rua e número (complemento é
 opcional). O serviço de pedidos exige o endereço desde as entregas, e a entrega copia o endereço do

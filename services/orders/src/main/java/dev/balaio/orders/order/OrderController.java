@@ -1,5 +1,6 @@
 package dev.balaio.orders.order;
 
+import dev.balaio.orders.error.OrdersException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -18,7 +19,19 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class OrderController {
 
-    record BuyerRequest(@NotBlank @Size(max = 120) String name, @NotBlank @Email @Size(max = 254) String email) {}
+    /** @param taxId the buyer's CPF, formatted or digits only; optional so clients from before M11 keep working */
+    record BuyerRequest(@NotBlank @Size(max = 120) String name, @NotBlank @Email @Size(max = 254) String email,
+            String taxId) {
+
+        /** The CPF as 11 digits, null when none was given (blank counts as none). */
+        String normalizedTaxId() {
+            if (taxId == null || taxId.isBlank()) {
+                return null;
+            }
+            return Cpf.normalize(taxId).orElseThrow(() -> OrdersException.validation(
+                    "buyer.taxId must be a CPF such as 529.982.247-25: 11 digits whose check digits match"));
+        }
+    }
 
     /** The 27 federative units. */
     private static final String UF = "(?i)AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO";
@@ -58,8 +71,8 @@ public class OrderController {
     @PostMapping("/carts/{id}/checkout")
     ResponseEntity<OrderView> checkout(@PathVariable UUID id, @Valid @RequestBody CheckoutRequest request) {
         String buyerName = request.buyer().name().strip();
-        var result = checkout.checkout(id, new CheckoutService.Buyer(buyerName, request.buyer().email().strip()),
-                request.shippingAddress().normalize(buyerName));
+        var buyer = new CheckoutService.Buyer(buyerName, request.buyer().email().strip(), request.buyer().normalizedTaxId());
+        var result = checkout.checkout(id, buyer, request.shippingAddress().normalize(buyerName));
         OrderView order = views.get(result.orderId());
         return result.created()
                 ? ResponseEntity.created(URI.create("/orders/" + order.id())).body(order)

@@ -8,6 +8,7 @@ import {
   createCourier,
   freshApprovedCard,
   ORDERS_URL,
+  SAMPLE_CPF,
   sendPosition,
   vintemIsUp,
 } from "../e2e/sandbox";
@@ -59,6 +60,7 @@ test("records a shopper buying by card and following the package", async ({ page
   await hold(page);
   await page.getByLabel("Full name").pressSequentially("Ana Lima", typing);
   await page.getByLabel("Email").pressSequentially("ana@example.com", typing);
+  await page.getByLabel("CPF").pressSequentially(SAMPLE_CPF, typing);
   await page.getByLabel("CEP").pressSequentially("80010-000", typing);
   await page.getByLabel("State").selectOption("PR");
   await page.getByLabel("City").pressSequentially("Curitiba", typing);

@@ -124,6 +124,16 @@ public class OrdersException extends RuntimeException {
                 "the payments service did not answer; retry with the same Idempotency-Key, which cannot charge twice", 5);
     }
 
+    public static OrdersException invoiceNotFound(UUID orderId, UUID sellerId) {
+        return new OrdersException("invoice-not-found", HttpStatus.NOT_FOUND,
+                "order " + orderId + " has no issued invoice from seller " + sellerId);
+    }
+
+    public static OrdersException talaoUnavailable() {
+        return new OrdersException("talao-unavailable", HttpStatus.SERVICE_UNAVAILABLE,
+                "the invoice service is not answering; try again in a few seconds", 5);
+    }
+
     public static OrdersException invalidSignature(String detail) {
         return new OrdersException("invalid-signature", HttpStatus.BAD_REQUEST, detail);
     }

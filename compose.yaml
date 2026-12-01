@@ -116,6 +116,8 @@ services:
       VINTEM_API_KEY: ${VINTEM_API_KEY:-vk_test_SamplePadariaCentralSandbox00001}
       # The whsec_ secret of a webhook endpoint registered on vintem; empty turns webhooks off.
       VINTEM_WEBHOOK_SECRET: ${VINTEM_WEBHOOK_SECRET:-}
+      # The Talão invoice sandbox, started from its own repository (see the README); empty turns invoicing off.
+      TALAO_URL: ${TALAO_URL:-}
       # Sandbox operator token for /admin (documented in the README).
       ORDERS_ADMIN_TOKEN: sandbox-admin-token
       # Adds sample stock for the sample catalog on top of the schema migrations.

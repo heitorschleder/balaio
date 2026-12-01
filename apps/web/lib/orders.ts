@@ -28,10 +28,10 @@ export async function removeItem(cartId: string, productId: string): Promise<Car
     .data;
 }
 
-/** Repeating a checkout returns the order the cart already became. */
+/** Repeating a checkout returns the order the cart already became. `taxId` is the buyer's CPF, for the invoice. */
 export async function checkout(
   cartId: string,
-  buyer: { name: string; email: string },
+  buyer: { name: string; email: string; taxId?: string },
   shippingAddress: ShippingAddress,
 ): Promise<OrderView> {
   return (

@@ -6,6 +6,7 @@ import { done, failed, formText, fromError, type ActionResult } from "@/lib/acti
 import { ADDRESS_FIELDS, parseAddress } from "@/lib/address";
 import { MAX_QUANTITY, quantityAfterAdding } from "@/lib/cart";
 import { currentCart, rememberCart } from "@/lib/cart-cookie";
+import { normalizeCpf } from "@/lib/cpf";
 import * as orders from "@/lib/orders";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -70,7 +71,7 @@ export async function removeLine(productId: string): Promise<ActionResult> {
   }
 }
 
-export type CheckoutField = "name" | "email" | (typeof ADDRESS_FIELDS)[number];
+export type CheckoutField = "name" | "email" | "taxId" | (typeof ADDRESS_FIELDS)[number];
 
 export interface CheckoutState {
   error: string | null;
@@ -87,10 +88,13 @@ export interface CheckoutState {
 export async function checkout(previous: CheckoutState, form: FormData): Promise<CheckoutState> {
   const refused = (error: string | null): CheckoutState => ({ error, fields, revision: (previous.revision ?? 0) + 1 });
   const buyer = { name: formText(form, "name"), email: formText(form, "email") };
-  const fields: CheckoutState["fields"] = { ...buyer };
+  const fields: CheckoutState["fields"] = { ...buyer, taxId: formText(form, "taxId") };
   for (const name of ADDRESS_FIELDS) fields[name] = formText(form, name);
   if (!buyer.name || buyer.name.length > 120) return refused("Enter your name (up to 120 characters).");
   if (!EMAIL.test(buyer.email) || buyer.email.length > 254) return refused("Enter a valid email address.");
+  // Optional in the API, asked for here: it goes on the sellers' invoices (ADR 0016).
+  const taxId = normalizeCpf(fields.taxId ?? "");
+  if (!taxId) return refused("Check the CPF: it has 11 digits and they must match.");
   const address = parseAddress(form);
   if (!address.ok) return refused(address.error);
 
@@ -100,7 +104,7 @@ export async function checkout(previous: CheckoutState, form: FormData): Promise
     if (state.kind === "checked-out") {
       orderId = state.orderId;
     } else if (state.kind === "open") {
-      orderId = (await orders.checkout(state.cart.id, buyer, address.address)).id;
+      orderId = (await orders.checkout(state.cart.id, { ...buyer, taxId }, address.address)).id;
     } else {
       return refused("Your cart is empty. Add a product before checking out.");
     }

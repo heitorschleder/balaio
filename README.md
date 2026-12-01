@@ -12,7 +12,7 @@ shipping service turns paid orders into one shipment per seller. Couriers claim,
 them, and buyers follow them live over a WebSocket. A Next.js web app holds the storefront (search,
 cart, checkout, card and Pix payment) and the seller dashboard (products). The courier app (React
 Native with Expo) does the courier's side from a phone, with sandbox GPS and an offline queue for
-positions.
+positions. With the Talão sandbox running, each seller's part of a paid order gets an invoice.
 
 ## Demo
 
@@ -78,9 +78,11 @@ flowchart LR
   orders --- ordersdb[("orders DB<br/>carts, orders, stock,<br/>payment attempts, outbox")]
   orders -- "card and Pix, Idempotency-Key balaio:{attempt}" --> vintem["Vintém payments<br/>(separate repo)"]
   vintem -. "webhooks payment.* (optional)" .-> orders
+  orders -. "invoices, if TALAO_URL (ADR 0016)" .-> talao["Talão invoices<br/>(separate repo)"]
 
   ordersdb -- "outbox relay" --> kafka[["Kafka<br/>balaio.orders.v1"]]
   kafka -- "order.confirmed, inbox" --> shipping
+  kafka -. "order.confirmed, group invoicing" .-> orders
   shipping --- shippingdb[("shipping DB<br/>shipments, timeline,<br/>couriers, GPS points")]
 ```
 
@@ -105,14 +107,16 @@ answers 503, and the backlog drains when it comes back.
 - [ADR 0013](docs/adr/0013-courier-app-icons-and-timeline.md): courier app icons, the step timeline, and the generated app icon
 - [ADR 0014](docs/adr/0014-prosa-widget-on-the-storefront.md): Prosa's support chat on the shop pages, behind `PROSA_WIDGET_URL`
 - [ADR 0015](docs/adr/0015-seller-orders.md): sellers see their orders: catalog keys checked by orders, shipment state joined in the web app
+- [ADR 0016](docs/adr/0016-invoices-from-talao.md): invoices from Talão, issued by a consumer in orders, one per seller package
 
 ### Web app
 
 The browser only talks to the web app, except for the public tracking socket (ADR 0011) and, when
 `PROSA_WIDGET_URL` is set, Prosa's chat widget (ADR 0014). Pages read from the services on the server; every write is a
 server action. The seller's API key and the cart id live in httpOnly cookies. Checkout asks for the
-delivery address (CEP, state, city, district, street, number), which the orders service requires and
-the shipment copies. The pay form keeps an
+buyer's CPF, which goes on the invoice and is checked (shape and check digits) before the call, and
+for the delivery address (CEP, state, city, district, street, number), which the orders service
+requires and the shipment copies. The pay form keeps an
 Idempotency-Key minted on the server, so a double click charges once, and a declined card gives the
 form a new key for the next card. A seller's save sends `If-Match` with the version
 the page loaded, so an edit made meanwhile in another tab is reported instead of overwritten.
@@ -121,6 +125,11 @@ Once paid, the order page shows the delivery address and one tracking card per s
 tracking code, history and, while the package is on its way, the latest sandbox GPS point. The browser
 follows each package over shipping's WebSocket. A dropped socket reconnects with backoff, and after
 three failures the page polls every 10 s until the socket works again.
+
+With invoicing on, the order page also lists one invoice per seller, marked Sandbox: its status, the
+number and series, the access key in groups of 4, and a Download XML link for an authorized one.
+While an invoice is being issued the page refreshes every 5 s; a rejected, failed or skipped invoice
+shows why in plain words (for example "No CPF was given at checkout, so no invoice was issued.").
 
 The UI is built on [Trama](https://github.com/heitorschleder/trama), the kit shared with Vintém and
 Prosa. It is vendored as a tarball in `apps/web/vendor/` (ADR 0012) and uses the Balaio theme and
@@ -236,6 +245,31 @@ merchant key; `VINTEM_BASE_URL` and `VINTEM_API_KEY` change them. The sandbox lo
 catalog: three sample sellers and 41 sample products, all labeled "(sample)", and one sample courier.
 OpenSearch and Kafka are not published to the host.
 
+### Invoices with Talão
+
+Paid orders get invoices when the orders service knows where
+[Talão](https://github.com/heitorschleder/talao), the invoicing sandbox, runs. Start it from its
+repository on port 8430, then start Balaio with its URL:
+
+```bash
+# in a clone of the talao repository
+docker compose up --build -d          # invoices on localhost:8430
+```
+
+```bash
+TALAO_URL=http://host.docker.internal:8430 docker compose up -d
+```
+
+Each seller package of a confirmed order then gets one invoice, issued in the seller's name within a
+second or two. The three sample sellers have sample fiscal profiles (CNPJ, state registration, state,
+tax regime); other sellers' packages show "This seller does not issue invoices through Balaio yet."
+The order page shows each invoice's status, number, access key and an XML download. Without
+`TALAO_URL` (the default), nothing about invoices appears anywhere. With Talão down, orders confirm
+as usual and the invoices are issued once it is back (ADR 0016). A `TALAO_URL` that points at
+something other than Talão counts as Talão down: only Talão's own refusals are stored as failed.
+Turning invoicing on invoices the paid orders Kafka still holds (7 days by default); older paid
+orders with a CPF stay "Issuing…", and orders without one show the missing CPF.
+
 | Sample seller | API key |
 |---|---|
 | Casa Aroma (sample) | `bk_test_SampleCasaAromaSandbox0000000001` |
@@ -309,7 +343,7 @@ CART=$(curl -s -X POST localhost:8421/carts | jq -r .id)
 curl -s -X PUT localhost:8421/carts/$CART/items/00000000-0000-4000-b200-000000000002 \
   -H 'Content-Type: application/json' -d '{"quantity": 2}'
 ORDER=$(curl -s -X POST localhost:8421/carts/$CART/checkout -H 'Content-Type: application/json' \
-  -d '{"buyer": {"name": "Ana Lima", "email": "ana@example.com"},
+  -d '{"buyer": {"name": "Ana Lima", "email": "ana@example.com", "taxId": "529.982.247-25"},
        "shippingAddress": {"street": "Rua das Flores", "number": "120", "district": "Centro",
                            "city": "Curitiba", "state": "PR", "postalCode": "80010-000"}}' | jq -r .id)
 # 201, status AWAITING_PAYMENT, totalMinor 4980. Checking out again returns the same order (200).
@@ -438,8 +472,9 @@ accounts yet).
 | `GET /carts/{id}` | Items with current catalog prices; a product no longer for sale shows `available: false` |
 | `PUT /carts/{id}/items/{productId}` | `{"quantity": 1..10}` sets the quantity; up to 30 products |
 | `DELETE /carts/{id}/items/{productId}` | |
-| `POST /carts/{id}/checkout` | `{"buyer": {"name", "email"}, "shippingAddress": {"recipient"?, "street", "number", "complement"?, "district", "city", "state" (UF), "postalCode" (CEP)}}`; `409 out-of-stock` names what is short and reserves nothing |
-| `GET /orders/{id}` | Status, shipping address, lines at checkout prices, current payment, `expiresAt` while unpaid |
+| `POST /carts/{id}/checkout` | `{"buyer": {"name", "email", "taxId"?}, "shippingAddress": {"recipient"?, "street", "number", "complement"?, "district", "city", "state" (UF), "postalCode" (CEP)}}`; `409 out-of-stock` names what is short and reserves nothing. `taxId` is the buyer's CPF for the invoice, with or without dots and dash; wrong check digits give `422 validation` |
+| `GET /orders/{id}` | Status, shipping address, lines at checkout prices, current payment, `expiresAt` while unpaid. With `TALAO_URL` set, a confirmed order has `invoices`: per seller `status` (`PENDING`, `AUTHORIZED`, `REJECTED`, `FAILED`, `SKIPPED`), `series`, `number` and `accessKey` once numbered, `reason` otherwise. An order without a CPF is `SKIPPED` (`NO_TAX_ID`) from the start |
+| `GET /orders/{id}/invoices/{sellerId}/xml` | With `TALAO_URL` set: the invoice's XML from Talão; `404 invoice-not-found` when that seller has no numbered invoice on the order, `503 talao-unavailable` |
 | `POST /orders/{id}/payments` | Needs `Idempotency-Key`. `{"method": "PIX"}` or `{"method": "CARD", "card": {...}}`. 200 paid, 202 pending, 402 declined, 409 when the order or this payment ended unpaid, 503 retry with the same key |
 | `POST /orders/{id}/cancel` | Unpaid orders; `409` while a card payment is in progress |
 | `POST /webhooks/vintem` | Vintém payment events; 404 unless `VINTEM_WEBHOOK_SECRET` is set |
@@ -486,7 +521,15 @@ capture retried, a Pix charge paid after cancellation and refunded, and duplicat
 Stock: the ledger of an order's life, replayed and refused adjustments, and one `order.confirmed` per
 paid order on a real Kafka. Seller orders: a seller never sees another seller's order or lines, a
 malformed key never reaches the catalog, a catalog that is down or failing gives 503, and an accepted
-key is cached while a rejected one is not. For shipping: redelivered and malformed events, eight couriers claiming
+key is cached while a rejected one is not. Invoices (against a fake Talão): one authorized invoice
+per seller, CFOP inside and outside the seller's state, a redelivered event issuing nothing new, a
+crash after Talão answered replaying the same invoice, Talão down and then up, an issuer already in
+Talão found by CNPJ, an issuer Talão lost registered again, skipped orders (no CPF, no profile, no
+NCM), rejections and refusals stored with their reason, a 404 that is not Talão's retried instead of
+stored, an invoice cancelled in Talão stored as failed, names and SKUs cut to 60 characters without
+splitting an emoji, a malformed event skipped, the XML of another order's seller refused, and no
+consumer at all without `TALAO_URL`.
+For shipping: redelivered and malformed events, eight couriers claiming
 one package (one wins), resent and out-of-order GPS batches, the public view hiding the address, and
 the WebSocket feed from snapshot to the close after delivery.
 
@@ -499,7 +542,7 @@ Web app (`apps/web`, Node 20):
 ```bash
 cd apps/web
 npm ci
-npm run lint && npm run typecheck && npm test   # unit tests: money, search URLs, cart, payment keys, forms, tracking
+npm run lint && npm run typecheck && npm test   # unit tests: money, search URLs, cart, payment keys, forms, CPF, invoices, tracking
 npm run dev                                     # on :8423, against the services from docker compose
 npx playwright install chromium                 # once
 npx playwright test                             # e2e against `docker compose up` (stop npm run dev first)
@@ -517,6 +560,10 @@ skipped with a reason. The support chat test (`e2e/prosa-widget.spec.ts`) runs o
 `PROSA_WIDGET_URL` unset it checks the storefront has no widget; with the same value set for the test
 and the web container, it serves a stand-in script and checks the widget loads once across shop pages,
 is gone in the seller dashboard, and that the shop works when the script does not load.
+The invoice test (`e2e/order-invoice.spec.ts`) needs Talão and Vintém and runs with `E2E_TALAO=1`
+(Balaio started with `TALAO_URL` as above): a sample seller's sale shows an authorized invoice whose
+XML downloads, named after its access key, and a new seller's sale shows why it has none. Every
+checkout in the e2e tests fills the sample CPF `529.982.247-25`.
 
 ## Decisions
 

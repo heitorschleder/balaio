@@ -417,6 +417,17 @@ recusa, o app devolve validade e nome do cartão para preencher de novo, nunca n
 formulário de produto, os campos são remontados a cada resposta (um contador de revisão como `key`),
 porque o reset não restaura o valor novo de um `<select>`.
 
+**Pedidos do vendedor.** O painel tem uma página Pedidos (ADR 0015). Ela chama
+`GET /seller/orders` no serviço de pedidos com a mesma chave `bk_test_` do catálogo. O serviço de
+pedidos não conhece vendedores: ele pergunta ao catálogo (`GET /seller/me`) de quem é a chave e guarda
+a resposta por 60 s num cache Caffeine, indexado pelo SHA-256 da chave. Só chave aceita entra no
+cache; uma chave com formato errado nem chega ao catálogo; catálogo fora do ar vira 503
+`catalog-unavailable`, não 500. O vendedor vê só as linhas dele e o subtotal delas, o nome do
+comprador e a cidade, sem e-mail nem rua. O estado da entrega vem do serviço de entregas: para cada
+pedido confirmado da página, o servidor do Next chama `GET /orders/{id}/shipments` e escolhe o pacote
+pelo `sellerId`. Se as entregas caírem, a lista continua na tela com um aviso. O custo da escolha:
+uma chave revogada ainda lê pedidos até o cache expirar.
+
 **Edição concorrente no painel.** A página de edição guarda a versão do produto num campo escondido
 e salva com `If-Match: "<versão>"`. Se outra aba salvou antes, o catálogo responde 412, nada é
 sobrescrito e a tela mostra "mudou desde que você abriu", com um link para recarregar.

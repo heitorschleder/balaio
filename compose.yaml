@@ -192,6 +192,8 @@ services:
       SHIPPING_URL: http://shipping:8080
       # Where the shopper's browser opens the live tracking socket (ADR 0011).
       SHIPPING_PUBLIC_URL: ${SHIPPING_PUBLIC_URL:-http://localhost:${SHIPPING_PORT:-8422}}
+      # Prosa's chat widget script for the shop pages (ADR 0014); empty means no widget.
+      PROSA_WIDGET_URL: ${PROSA_WIDGET_URL:-}
     ports:
       - "127.0.0.1:${WEB_PORT:-8423}:3000"
     depends_on:

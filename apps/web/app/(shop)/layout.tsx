@@ -6,6 +6,7 @@ import { BalaioMark } from "@/components/BalaioMark";
 import { currentCart } from "@/lib/cart-cookie";
 import { SANDBOX_DESCRIPTION } from "@/lib/sandbox";
 import { HeaderSearch, HeaderSearchFallback } from "./HeaderSearch";
+import { ProsaWidget } from "./ProsaWidget";
 import styles from "./shop.module.css";
 
 /** Units in the shopper's cart, or null when there is no cart or the orders service is down. */
@@ -49,14 +50,17 @@ export default async function ShopLayout({ children }: { children: ReactNode }) 
               </span>
               <span className={styles.navLabel}>Cart</span>
             </Link>
-            <Link href="/seller" className={styles.navLink}>
+            {/* A full page load, not a client navigation: the support chat Prosa adds to the page is
+                for shoppers and must not follow the seller into the dashboard (ADR 0014). */}
+            <a href="/seller" className={styles.navLink}>
               <Icon icon={Store} size="lg" />
               <span className={styles.navLabel}>Seller dashboard</span>
-            </Link>
+            </a>
           </nav>
         </div>
       </header>
       <main className={styles.content}>{children}</main>
+      <ProsaWidget />
     </div>
   );
 }

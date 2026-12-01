@@ -23,7 +23,7 @@ describe("widgetScriptUrl", () => {
       const warn = vi.fn();
       expect(widgetScriptUrl(value, warn)).toBeNull();
       expect(warn).toHaveBeenCalledOnce();
-      expect(warn.mock.calls[0][0]).toContain("PROSA_WIDGET_URL");
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining("PROSA_WIDGET_URL"));
     },
   );
 });

@@ -6,7 +6,7 @@ failed delivery. React Native with Expo SDK 58, TypeScript strict. Design notes:
 
 ## Run it
 
-It needs Node 22.13 or newer and the shipping service from `docker compose up` (repository root).
+It needs Node 22 (22.13 or newer; `nvm use` reads the root `.nvmrc`) and the shipping service from `docker compose up` (repository root).
 
 ```bash
 cd apps/courier

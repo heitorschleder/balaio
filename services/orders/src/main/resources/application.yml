@@ -31,6 +31,8 @@ orders:
   admin-token: ${ORDERS_ADMIN_TOKEN:}
   catalog:
     url: ${ORDERS_CATALOG_URL:http://localhost:8420}
+    # A seller key the catalog accepted is trusted this long; a revoked key keeps working until then (ADR 0015).
+    seller-cache-ttl: ${ORDERS_SELLER_CACHE_TTL:60s}
   vintem:
     base-url: ${VINTEM_BASE_URL:http://localhost:8411}
     api-key: ${VINTEM_API_KEY:}

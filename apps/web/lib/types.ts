@@ -183,6 +183,7 @@ export type ShipmentStatus = "READY_FOR_PICKUP" | "ASSIGNED" | "PICKED_UP" | "DE
 /** GET /orders/{id}/shipments in the shipping service. */
 export interface OrderShipment {
   trackingCode: string;
+  sellerId: string;
   sellerName: string;
   status: ShipmentStatus;
 }
@@ -206,4 +207,23 @@ export interface TrackingView {
   /** Only while the package is PICKED_UP. */
   currentPosition?: TrackingPosition;
   updatedAt: string;
+}
+
+/** One order in GET /seller/orders (orders service): only the signed-in seller's lines. */
+export interface SellerOrder {
+  id: string;
+  status: OrderStatus;
+  createdAt: string;
+  buyerName: string;
+  /** Absent for orders placed before addresses existed. */
+  destination?: { city: string; state: string };
+  lines: { productId: string; sku: string; title: string; unitPriceMinor: number; quantity: number; lineTotalMinor: number }[];
+  subtotalMinor: number;
+  currency: string;
+}
+
+export interface SellerOrderPage {
+  items: SellerOrder[];
+  page: number;
+  size: number;
 }

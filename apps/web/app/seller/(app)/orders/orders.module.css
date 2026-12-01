@@ -1,0 +1,32 @@
+/* Filters and the narrow-screen .wide rule come from the products list (products.module.css). */
+
+.notice {
+  margin-bottom: var(--space-3);
+}
+
+.items {
+  max-width: 280px;
+}
+
+/* Shown only on phones, where the Items and Shipment columns are hidden. */
+.narrow {
+  display: none;
+}
+
+@media (max-width: 599px) {
+  .narrow {
+    display: block;
+    margin-top: var(--space-1);
+    font-size: var(--text-sm);
+  }
+
+  .narrowItems {
+    max-width: 170px;
+  }
+
+  .narrowTotal {
+    color: var(--color-text);
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--weight-medium);
+  }
+}

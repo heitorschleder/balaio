@@ -5,11 +5,17 @@ import { problemMessage } from "./problems";
 import { endSellerSession, requireSellerKey } from "./seller-session";
 import type { SellerProductSummary, SellerView } from "./types";
 
-/** Calls the catalog's seller API as the signed-in seller. A rejected key ends the session. */
-export async function sellerApi<T>(path: string, options: Omit<FetchOptions, "bearer"> = {}): Promise<FetchResult<T>> {
+/**
+ * Calls a seller API (the catalog's by default, or the orders service's) as the signed-in seller. A
+ * rejected key ends the session.
+ */
+export async function sellerApi<T>(
+  path: string,
+  { service = "catalog", ...options }: Omit<FetchOptions, "bearer"> & { service?: "catalog" | "orders" } = {},
+): Promise<FetchResult<T>> {
   const key = await requireSellerKey();
   try {
-    return await serviceFetch<T>("catalog", path, { ...options, bearer: key });
+    return await serviceFetch<T>(service, path, { ...options, bearer: key });
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) await signOutRejectedKey();
     throw error;

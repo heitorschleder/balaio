@@ -66,6 +66,10 @@ class TrackingApiTest extends IntegrationTestBase {
         assertThat(list.get(0).get("sellerName").asText()).isEqualTo("Barro Bom (sample)");
         assertThat(list.get(0).get("status").asText()).isEqualTo("READY_FOR_PICKUP");
         assertThat(list.get(0).get("trackingCode").asText()).startsWith("BL");
+        // The seller dashboard picks the seller's own package by id (M7).
+        UUID sellerId = jdbc.sql("SELECT seller_id FROM shipment WHERE order_id = :o AND seller_name = 'Barro Bom (sample)'")
+                .param("o", orderId).query(UUID.class).single();
+        assertThat(list.get(0).get("sellerId").asText()).isEqualTo(sellerId.toString());
         assertThat(api().get().uri("/orders/{o}/shipments", UUID.randomUUID()).retrieve().body(JsonNode.class)).isEmpty();
     }
 }

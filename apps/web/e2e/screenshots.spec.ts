@@ -91,3 +91,21 @@ test("seller screens", async ({ page, request }) => {
   await page.getByRole("link", { name: "Bule de ágata 1 L" }).first().click();
   await capture(page, "14-seller-edit");
 });
+
+test("seller order screens", async ({ page, request }) => {
+  const seller = await createSeller(request, "Casa do Barro (sample)");
+  await signInAsSeller(page, seller);
+  await page.goto("/seller/orders");
+  await capture(page, "15-seller-orders-empty");
+  const jar = await createProduct(request, seller, { title: "Moringa de barro 2 L", priceMinor: 8990 });
+  const cup = await createProduct(request, seller, { title: "Caneca esmaltada", priceMinor: 3490 });
+  await placeOrder(page, jar, 1);
+  await placeOrder(page, cup, 3);
+  const cancelled = await placeOrder(page, jar, 2);
+  await page.goto(`/orders/${cancelled}`);
+  await page.getByRole("button", { name: "Cancel order" }).click();
+  await page.getByRole("button", { name: "Cancel order" }).last().click().catch(() => {});
+  await signInAsSeller(page, seller);
+  await page.goto("/seller/orders");
+  await capture(page, "16-seller-orders");
+});

@@ -104,6 +104,7 @@ answers 503, and the backlog drains when it comes back.
 - [ADR 0012](docs/adr/0012-web-on-trama-and-product-images.md): the web app on Trama, and product images in the catalog
 - [ADR 0013](docs/adr/0013-courier-app-icons-and-timeline.md): courier app icons, the step timeline, and the generated app icon
 - [ADR 0014](docs/adr/0014-prosa-widget-on-the-storefront.md): Prosa's support chat on the shop pages, behind `PROSA_WIDGET_URL`
+- [ADR 0015](docs/adr/0015-seller-orders.md): sellers see their orders: catalog keys checked by orders, shipment state joined in the web app
 
 ### Web app
 
@@ -126,7 +127,9 @@ Prosa. It is vendored as a tarball in `apps/web/vendor/` (ADR 0012) and uses the
 lucide icons. The storefront has category navigation with icons, product cards with images, a product
 gallery with the seller, and checkout steps (cart, address, payment, delivery). The seller dashboard has
 a sidebar and a summary row of the seller's products by status, read from
-`GET /seller/products/summary`. Product images come from the catalog through the web app's `/media/`
+`GET /seller/products/summary`, and an Orders page: every order holding the seller's products, with
+the seller's own items and total, the order status and the state of the seller's package (ADR 0015).
+Product images come from the catalog through the web app's `/media/`
 route. The sample products' images are drawings generated in the repo and labelled "Sample image".
 
 **Support chat.** With `PROSA_WIDGET_URL` set, the shop pages load the chat widget of
@@ -277,6 +280,7 @@ curl -si -X PUT localhost:8420/seller/products/<id> -H "$KEY" -H 'If-Match: "1"'
 curl -s 'localhost:8420/search?q=leiteira'      # found within a second
 curl -s 'localhost:8420/products/<id>'          # public product page, read from Postgres
 curl -s localhost:8420/seller/products/summary -H "$KEY"   # {"active":…,"draft":…,"archived":…}
+curl -s localhost:8421/seller/orders -H "$KEY"             # orders holding this seller's products
 ```
 
 Product photos. `GET /products/{id}` lists `images` (`url`, `alt`) in order, and each search hit has its
@@ -356,7 +360,7 @@ Within a second of payment, the order has one shipment per seller:
 
 ```bash
 curl -s localhost:8422/orders/$ORDER/shipments
-# [{"trackingCode": "BLKXURZSEVBK", "sellerName": "Casa Aroma (sample)", "status": "READY_FOR_PICKUP"}]
+# [{"trackingCode": "BLKXURZSEVBK", "sellerId": "…", "sellerName": "Casa Aroma (sample)", "status": "READY_FOR_PICKUP"}]
 CODE=$(curl -s localhost:8422/orders/$ORDER/shipments | jq -r '.[0].trackingCode')
 ```
 
@@ -442,12 +446,13 @@ accounts yet).
 | `PUT /admin/stock/{productId}` | Operator: `{"available": n}` (first load or recount) |
 | `POST /admin/stock/{productId}/adjustments` | Operator, needs `Idempotency-Key`: `{"delta": ±n, "reason"}`; `409 insufficient-stock` |
 | `GET /admin/stock/{productId}` | Operator: available, reserved, sold, latest 50 movements |
+| `GET /seller/orders` | Seller (`Authorization: Bearer bk_test_...`, checked against the catalog and cached 60 s): orders holding the seller's products, newest first, with only the seller's lines and subtotal. `status`, `page`, `size` (1 to 100). `503 catalog-unavailable` when the catalog cannot check the key |
 
 Shipping (`:8422`). Tracking codes and order ids are capabilities, like cart ids.
 
 | Method and path | Who | What |
 |---|---|---|
-| `GET /orders/{orderId}/shipments` | anyone | Tracking code, seller and status per package; empty until the event arrives |
+| `GET /orders/{orderId}/shipments` | anyone | Tracking code, seller id and name, and status per package; empty until the event arrives |
 | `GET /tracking/{code}` | anyone | Status, timeline, items, destination city and state, position while on the way |
 | `WS /ws/tracking/{code}` | anyone | `snapshot`, then `status` and `position` messages; closes `1000` when finished, `4404` for an unknown code |
 | `GET /courier/shipments/available` | courier | Packages waiting for a courier, oldest first (`limit` 1 to 100) |
@@ -479,7 +484,9 @@ For orders: ten parallel checkouts for three units (three win, stock ends at zer
 pay (one charge, one capture), a lost authorization response found again by the reconciler, a failed
 capture retried, a Pix charge paid after cancellation and refunded, and duplicate or forged webhooks.
 Stock: the ledger of an order's life, replayed and refused adjustments, and one `order.confirmed` per
-paid order on a real Kafka. For shipping: redelivered and malformed events, eight couriers claiming
+paid order on a real Kafka. Seller orders: a seller never sees another seller's order or lines, a
+malformed key never reaches the catalog, a catalog that is down or failing gives 503, and an accepted
+key is cached while a rejected one is not. For shipping: redelivered and malformed events, eight couriers claiming
 one package (one wins), resent and out-of-order GPS batches, the public view hiding the address, and
 the WebSocket feed from snapshot to the close after delivery.
 

@@ -55,7 +55,7 @@ public abstract class IntegrationTestBase {
 
     @BeforeEach
     void resetFakes() {
-        CATALOG.down(false);
+        CATALOG.reset();
         VINTEM.reset();
     }
 

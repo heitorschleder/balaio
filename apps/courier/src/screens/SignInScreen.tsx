@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { KeyRound, LogIn } from 'lucide-react-native';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -7,7 +8,9 @@ import { SAMPLE_COURIER_KEY, SHIPPING_URL } from '../config';
 import { messageFor } from '../session/messages';
 import { KEY_FORMAT, useSession } from '../session/SessionContext';
 import { colors, controlHeight, mono, radius, space, text, weight } from '../theme';
+import { BalaioMark } from '../ui/BalaioMark';
 import { Button } from '../ui/Button';
+import { Icon } from '../ui/Icon';
 import { Notice } from '../ui/Notice';
 
 export function SignInScreen() {
@@ -40,6 +43,7 @@ export function SignInScreen() {
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
           <View style={styles.form}>
             <View style={styles.header}>
+              <BalaioMark size={32} />
               <Text accessibilityRole="header" style={styles.title}>
                 Balaio Courier
               </Text>
@@ -51,7 +55,11 @@ export function SignInScreen() {
               <Text style={styles.label} nativeID="courier-key-label">
                 Courier key
               </Text>
-              <TextInput
+              <View style={styles.inputWrap}>
+                <View style={styles.adornment}>
+                  <Icon icon={KeyRound} color={colors.textMuted} />
+                </View>
+                <TextInput
                 accessibilityLabel="Courier key"
                 accessibilityLabelledBy="courier-key-label"
                 autoCapitalize="none"
@@ -66,12 +74,19 @@ export function SignInScreen() {
                 spellCheck={false}
                 style={styles.input}
                 value={key}
-              />
+                />
+              </View>
             </View>
 
             {error && <Notice tone="error">{error}</Notice>}
 
-            <Button label={busy ? 'Signing in…' : 'Sign in'} onPress={() => void submit()} disabled={busy} />
+            <Button
+              label={busy ? 'Signing in…' : 'Sign in'}
+              icon={LogIn}
+              size="large"
+              onPress={() => void submit()}
+              disabled={busy}
+            />
 
             <View style={styles.footnote}>
               <Text style={styles.muted}>Sandbox sample courier:</Text>
@@ -107,8 +122,11 @@ const styles = StyleSheet.create({
   lead: { fontSize: text.md, color: colors.textMuted },
   field: { gap: space(1) },
   label: { fontSize: text.sm, fontWeight: weight.medium, color: colors.text },
+  inputWrap: { justifyContent: 'center' },
+  adornment: { position: 'absolute', left: space(3), zIndex: 1 },
   input: {
     minHeight: controlHeight,
+    paddingLeft: space(3) + 20 + space(2),
     borderWidth: 1,
     borderColor: colors.borderStrong,
     borderRadius: radius,

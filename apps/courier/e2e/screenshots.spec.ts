@@ -1,6 +1,6 @@
 import { test, type Page } from '@playwright/test';
 
-import { createCourier, publishOrderConfirmed, waitForShipment } from './seed';
+import { createCourier, deliverWaiting, publishOrderConfirmed, waitForShipment } from './seed';
 
 /** Every screen, for the design self-review (DESIGN-RULES §10); images land in e2e/screenshots/. */
 test('screenshots of every screen', async ({ page }, info) => {
@@ -19,11 +19,12 @@ test('screenshots of every screen', async ({ page }, info) => {
 
   await page.getByLabel('Courier key').fill(key);
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await page.getByText('No deliveries assigned to you.', { exact: false }).waitFor();
+  await page.getByText('No deliveries assigned to you', { exact: true }).waitFor();
   await shot('03-deliveries-empty');
 
   await waitForShipment(publishOrderConfirmed(seller));
-  await waitForShipment(publishOrderConfirmed(`Ateliê Fio ${Date.now() % 10000} (sample)`));
+  const second = `Ateliê Fio ${Date.now() % 10000} (sample)`;
+  await waitForShipment(publishOrderConfirmed(second));
   await page.getByRole('tab', { name: 'Available' }).click();
   await page.getByRole('button', { name: `Claim package from ${seller}` }).waitFor();
   await shot('04-available');
@@ -50,6 +51,8 @@ test('screenshots of every screen', async ({ page }, info) => {
   await page.getByRole('button', { name: 'Mark delivered' }).click();
   await page.getByText(/^Delivered at/).waitFor();
   await shot('09-delivered');
+
+  await deliverWaiting(key, second); // the second row was only there for the list; leave nothing waiting
 });
 
 async function visible(page: Page, button: string) {

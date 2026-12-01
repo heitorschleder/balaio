@@ -14,7 +14,7 @@ test.describe('courier app', () => {
     await page.goto('/');
     await page.getByLabel('Courier key').fill(key);
     await page.getByRole('button', { name: 'Sign in' }).click();
-    await expect(page.getByText('No deliveries assigned to you. Claim a package in Available.')).toBeVisible();
+    await expect(page.getByText('No deliveries assigned to you', { exact: true })).toBeVisible();
 
     await page.getByRole('tab', { name: 'Available' }).click();
     await page.getByRole('button', { name: `Claim package from ${seller}` }).click();

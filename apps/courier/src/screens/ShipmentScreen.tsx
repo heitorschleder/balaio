@@ -1,4 +1,19 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import {
+  ArrowLeft,
+  CircleAlert,
+  CircleCheck,
+  MapPin,
+  Navigation,
+  Package,
+  PackageCheck,
+  Store,
+  TriangleAlert,
+  Undo2,
+  WifiOff,
+  X,
+  type LucideIcon,
+} from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -7,12 +22,15 @@ import type { CourierShipment, FailureReason } from '../api/types';
 import { useSandboxGps, type SandboxGps } from '../gps/useSandboxGps';
 import { useClient, useSession } from '../session/SessionContext';
 import { useRemote } from '../session/useRemote';
-import { colors, mono, radius, space, text, weight } from '../theme';
+import { colors, mono, radius, shadow, space, text, weight } from '../theme';
 import { Button } from '../ui/Button';
-import { plural, streetLine, timeOfDay } from '../ui/format';
+import { itemCount, plural, streetLine, timeOfDay } from '../ui/format';
+import { Icon } from '../ui/Icon';
 import { Loading, LoadError } from '../ui/ListStates';
 import { Notice } from '../ui/Notice';
 import { StatusChip } from '../ui/StatusChip';
+import { StepTimeline } from '../ui/StepTimeline';
+import { timelineSteps } from '../ui/timeline';
 
 export const FAILURE_REASONS: { reason: FailureReason; label: string }[] = [
   { reason: 'RECIPIENT_ABSENT', label: 'Recipient absent' },
@@ -71,7 +89,7 @@ export function ShipmentScreen() {
     return (
       <View style={styles.page}>
         <Notice tone="warning">{NOT_YOURS}</Notice>
-        <Button label="Back to deliveries" variant="secondary" onPress={() => router.replace('/')} />
+        <Button label="Back to deliveries" icon={ArrowLeft} variant="secondary" onPress={() => router.replace('/')} />
       </View>
     );
   }
@@ -90,31 +108,49 @@ export function ShipmentScreen() {
           </Text>
           <StatusChip status={shipment.status} />
         </View>
-        <Text style={styles.muted}>From {shipment.sellerName}</Text>
+        <View style={styles.inline}>
+          <Icon icon={Store} size="sm" color={colors.textMuted} />
+          <Text style={styles.muted}>From {shipment.sellerName}</Text>
+        </View>
       </View>
 
       {notice && <Notice tone="warning">{mineStill ? notice : NOT_YOURS}</Notice>}
       {!notice && !mineStill && <Notice tone="warning">{NOT_YOURS}</Notice>}
 
-      <View style={styles.section}>
-        <Text style={styles.heading}>Deliver to</Text>
-        <Text style={styles.strong}>{address.recipient}</Text>
-        <Text style={styles.body}>{streetLine(address)}</Text>
-        <Text style={styles.body}>{`${address.district} · ${address.city}, ${address.state} · ${postalCode(address.postalCode)}`}</Text>
-      </View>
+      {mineStill && (
+        <View style={styles.card}>
+          <StepTimeline steps={timelineSteps(shipment.status, shipment.updatedAt, failureLabel(shipment.failureReason))} />
+        </View>
+      )}
 
-      <View style={styles.section}>
-        <Text style={styles.heading}>{plural(shipment.items.reduce((n, i) => n + i.quantity, 0), 'item', 'items')}</Text>
-        {shipment.items.map((item) => (
-          <Text key={item.sku} style={styles.body}>{`${item.quantity} × ${item.title}`}</Text>
-        ))}
+      <View style={styles.card}>
+        <View style={styles.section}>
+          <Heading icon={MapPin}>Deliver to</Heading>
+          <Text style={styles.strong}>{address.recipient}</Text>
+          <Text style={styles.body}>{streetLine(address)}</Text>
+          <Text style={styles.body}>{`${address.district} · ${address.city}, ${address.state} · ${postalCode(address.postalCode)}`}</Text>
+        </View>
+        <View style={styles.divider} />
+        <View style={styles.section}>
+          <Heading icon={Package}>{plural(itemCount(shipment.items), 'item', 'items')}</Heading>
+          {shipment.items.map((item) => (
+            <Text key={item.sku} style={styles.body}>{`${item.quantity} × ${item.title}`}</Text>
+          ))}
+        </View>
       </View>
 
       {shipment.status === 'ASSIGNED' && (
         <View style={styles.actions}>
-          <Button label="Confirm pickup" disabled={busy} onPress={() => void step(() => client.pickUp(shipment.id))} />
+          <Button
+            label="Confirm pickup"
+            icon={PackageCheck}
+            size="large"
+            disabled={busy}
+            onPress={() => void step(() => client.pickUp(shipment.id))}
+          />
           <Button
             label="Give back"
+            icon={Undo2}
             variant="secondary"
             disabled={busy}
             onPress={() => void step(() => client.release(shipment.id), () => router.back(), { goneIsDone: true })}
@@ -129,6 +165,8 @@ export function ShipmentScreen() {
           <View style={styles.actions}>
             <Button
               label="Mark delivered"
+              icon={CircleCheck}
+              size="large"
               disabled={busy}
               onPress={() =>
                 void step(async () => {
@@ -140,6 +178,7 @@ export function ShipmentScreen() {
             {!choosingReason ? (
               <Button
                 label="Report failed delivery"
+                icon={CircleAlert}
                 variant="danger"
                 disabled={busy}
                 onPress={() => setChoosingReason(true)}
@@ -161,7 +200,7 @@ export function ShipmentScreen() {
                     }
                   />
                 ))}
-                <Button label="Cancel" variant="secondary" disabled={busy} onPress={() => setChoosingReason(false)} />
+                <Button label="Cancel" icon={X} variant="secondary" disabled={busy} onPress={() => setChoosingReason(false)} />
               </View>
             )}
           </View>
@@ -173,23 +212,41 @@ export function ShipmentScreen() {
         <Notice tone="error">{`Delivery failed: ${failureText(shipment.failureReason)}.`}</Notice>
       )}
       {(shipment.status === 'DELIVERED' || shipment.status === 'DELIVERY_FAILED' || !mineStill) && (
-        <Button label="Back to deliveries" variant="secondary" onPress={() => router.replace('/')} />
+        <Button label="Back to deliveries" icon={ArrowLeft} variant="secondary" onPress={() => router.replace('/')} />
       )}
     </ScrollView>
   );
 }
 
+function failureLabel(reason: FailureReason | undefined): string | undefined {
+  return FAILURE_REASONS.find((r) => r.reason === reason)?.label;
+}
+
 function failureText(reason: FailureReason | undefined): string {
-  const label = FAILURE_REASONS.find((r) => r.reason === reason)?.label ?? 'no reason given';
+  const label = failureLabel(reason) ?? 'no reason given';
   return label.charAt(0).toLowerCase() + label.slice(1);
+}
+
+function Heading({ icon, children }: { icon: LucideIcon; children: string }) {
+  return (
+    <View style={styles.inline}>
+      <Icon icon={icon} size="sm" color={colors.textMuted} />
+      <Text accessibilityRole="header" style={styles.heading}>
+        {children}
+      </Text>
+    </View>
+  );
 }
 
 function GpsPanel({ gps }: { gps: SandboxGps }) {
   let status: string;
+  let icon: LucideIcon = Navigation;
   if (gps.state === 'rejected') {
     status = "The shipping service refused the last points. Check the phone's date and time.";
+    icon = TriangleAlert;
   } else if (gps.pending > 0 && gps.state === 'offline') {
     status = `${plural(gps.pending, 'point', 'points')} waiting for connection`;
+    icon = WifiOff;
   } else if (gps.lastSentAt) {
     status = `Last point sent ${timeOfDay(gps.lastSentAt, true)}`;
   } else {
@@ -197,8 +254,11 @@ function GpsPanel({ gps }: { gps: SandboxGps }) {
   }
   return (
     <View style={styles.gps} accessibilityLiveRegion="polite">
-      <Text style={styles.gpsTitle}>Sandbox GPS · simulated route</Text>
-      <Text style={styles.muted}>{status}</Text>
+      <Icon icon={icon} color={colors.warningFg} />
+      <View style={styles.gpsText}>
+        <Text style={styles.gpsTitle}>Sandbox GPS · simulated route</Text>
+        <Text style={styles.muted}>{status}</Text>
+      </View>
     </View>
   );
 }
@@ -206,6 +266,17 @@ function GpsPanel({ gps }: { gps: SandboxGps }) {
 const styles = StyleSheet.create({
   page: { padding: space(4), gap: space(4), maxWidth: 640, width: '100%', alignSelf: 'center' },
   section: { gap: space(1) },
+  inline: { flexDirection: 'row', alignItems: 'center', gap: space(1) },
+  card: {
+    gap: space(3),
+    padding: space(4),
+    backgroundColor: colors.surface,
+    borderRadius: radius,
+    borderWidth: 1,
+    borderColor: colors.border,
+    ...shadow.card,
+  },
+  divider: { height: 1, backgroundColor: colors.border },
   titleRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space(2) },
   code: { fontSize: text.xl, fontWeight: weight.semibold, color: colors.text, letterSpacing: 0.5 },
   heading: { fontSize: text.sm, fontWeight: weight.semibold, color: colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.4 },
@@ -222,12 +293,15 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   gps: {
-    gap: space(1),
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: space(3),
     padding: space(3),
     borderLeftWidth: 3,
     borderLeftColor: colors.warningFg,
     backgroundColor: colors.warningBg,
     borderRadius: radius,
   },
+  gpsText: { flex: 1, gap: space(1) },
   gpsTitle: { fontSize: text.md, fontWeight: weight.semibold, color: colors.warningFg },
 });

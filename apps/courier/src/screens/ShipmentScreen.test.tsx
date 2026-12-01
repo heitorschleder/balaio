@@ -192,4 +192,38 @@ describe('ShipmentScreen', () => {
       jest.useRealTimers();
     }
   });
+
+  it('shows where the package is in the delivery', async () => {
+    const client = fakeClient({ get: jest.fn(async () => shipment({ status: 'PICKED_UP' })) });
+    await render(withSession(<ShipmentScreen />, { client }));
+
+    expect(await screen.findByLabelText('Claimed, done')).toBeTruthy();
+    expect(screen.getByLabelText('Picked up, current step')).toBeTruthy();
+    expect(screen.getByLabelText('Delivered, next')).toBeTruthy();
+  });
+
+  it('ends the timeline with the failure and its reason', async () => {
+    const client = fakeClient({
+      get: jest.fn(async () => shipment({ status: 'DELIVERY_FAILED', failureReason: 'RECIPIENT_ABSENT' })),
+    });
+    await render(withSession(<ShipmentScreen />, { client }));
+
+    expect(await screen.findByLabelText('Delivery failed: recipient absent')).toBeTruthy();
+  });
+
+  it('has no timeline for a package that was given back', async () => {
+    const client = fakeClient({ get: jest.fn(async () => shipment({ status: 'READY_FOR_PICKUP' })) });
+    await render(withSession(<ShipmentScreen />, { client }));
+
+    await screen.findByText('This package is no longer assigned to you.');
+    expect(screen.queryByLabelText(/^Claimed/)).toBeNull();
+  });
+
+  it('keeps the action names the same with their icons', async () => {
+    const client = fakeClient({ get: jest.fn(async () => shipment({ status: 'PICKED_UP' })) });
+    await render(withSession(<ShipmentScreen />, { client }));
+
+    expect(await screen.findByRole('button', { name: 'Mark delivered' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Report failed delivery' })).toBeTruthy();
+  });
 });

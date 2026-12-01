@@ -39,7 +39,11 @@ describe('DeliveriesScreen', () => {
   it('explains how to get work when nothing is assigned', async () => {
     await render(withSession(<DeliveriesScreen />));
 
-    expect(await screen.findByText('No deliveries assigned to you. Claim a package in Available.')).toBeTruthy();
+    expect(await screen.findByText('No deliveries assigned to you')).toBeTruthy();
+    expect(screen.getByText('Claim a package waiting for a courier to start a delivery.')).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'See available packages' }));
+    expect(router.navigate).toHaveBeenCalledWith('/available');
   });
 
   it('offers a retry when the service cannot be reached', async () => {

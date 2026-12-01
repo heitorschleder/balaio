@@ -36,7 +36,7 @@ test('records a courier delivering a package', async ({ page }) => {
   await hold(page, 1000);
   await page.getByLabel('Courier key').pressSequentially(key, { delay: 15 });
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByText('No deliveries assigned to you. Claim a package in Available.')).toBeVisible();
+  await expect(page.getByText('No deliveries assigned to you', { exact: true })).toBeVisible();
   await hold(page);
 
   await page.getByRole('tab', { name: 'Available' }).click();

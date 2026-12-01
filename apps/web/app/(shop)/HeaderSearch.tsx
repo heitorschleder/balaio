@@ -36,6 +36,11 @@ export function HeaderSearch() {
   return <SearchForm q={useSearchParams().get("q") ?? ""} />;
 }
 
-HeaderSearch.Fallback = function HeaderSearchFallback() {
+/**
+ * The empty search box the server renders while `HeaderSearch` waits for the query string.
+ * A named export, not `HeaderSearch.Fallback`: a server component sees this module as client
+ * references, so a static property on one is `undefined` there.
+ */
+export function HeaderSearchFallback() {
   return <SearchForm q="" />;
-};
+}

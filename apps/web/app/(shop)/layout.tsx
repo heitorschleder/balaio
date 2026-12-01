@@ -5,7 +5,7 @@ import { ShoppingCart, Store } from "lucide-react";
 import { BalaioMark } from "@/components/BalaioMark";
 import { currentCart } from "@/lib/cart-cookie";
 import { SANDBOX_DESCRIPTION } from "@/lib/sandbox";
-import { HeaderSearch } from "./HeaderSearch";
+import { HeaderSearch, HeaderSearchFallback } from "./HeaderSearch";
 import styles from "./shop.module.css";
 
 /** Units in the shopper's cart, or null when there is no cart or the orders service is down. */
@@ -33,7 +33,7 @@ export default async function ShopLayout({ children }: { children: ReactNode }) 
             </Link>
             <SandboxTag description={SANDBOX_DESCRIPTION} />
           </div>
-          <Suspense fallback={<HeaderSearch.Fallback />}>
+          <Suspense fallback={<HeaderSearchFallback />}>
             <HeaderSearch />
           </Suspense>
           <nav aria-label="Main" className={styles.nav}>

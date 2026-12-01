@@ -137,3 +137,13 @@ test.describe("payments through Vintém", () => {
     await expect(page.getByText("Paid by Pix.")).toBeVisible({ timeout: 30_000 });
   });
 });
+
+test("storefront pages render on the server without errors", async ({ page, request }) => {
+  // A broken Suspense fallback renders fine after hydration, so check the server's status and HTML.
+  for (const path of ["/", "/?q=cafe", "/sellers/casa-aroma", "/products/00000000-0000-4000-b200-000000000002", "/cart"]) {
+    const response = await page.goto(path);
+    expect(response?.status(), path).toBe(200);
+    const html = await (await request.get(path)).text();
+    expect(html, path).toContain('role="search"');
+  }
+});

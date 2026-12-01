@@ -5,8 +5,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import dev.balaio.catalog.product.Category;
+import dev.balaio.catalog.product.ProductImage;
+import dev.balaio.catalog.product.ProductImageRepository;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 
@@ -23,16 +26,18 @@ public class SearchService {
 
     private final OpenSearchClient client;
     private final ObjectMapper json;
+    private final ProductImageRepository images;
 
-    public SearchService(OpenSearchClient client, ObjectMapper json) {
+    public SearchService(OpenSearchClient client, ObjectMapper json, ProductImageRepository images) {
         this.client = client;
         this.json = json;
+        this.images = images;
     }
 
     public SearchResult search(SearchQuery query) {
         JsonNode response = client.search(SearchIndex.ALIAS, build(query));
         return new SearchResult(
-                items(response.at("/hits/hits")),
+                withImages(items(response.at("/hits/hits"))),
                 response.at("/hits/total/value").asLong(),
                 query.page(),
                 query.size(),
@@ -118,6 +123,12 @@ public class SearchService {
         return json.createObjectNode().put(field, order);
     }
 
+    /** Photos come from Postgres, not the index, so a new or changed photo needs no reindex. */
+    private List<SearchResult.Item> withImages(List<SearchResult.Item> items) {
+        Map<UUID, ProductImage> first = images.firstImages(items.stream().map(SearchResult.Item::id).toList());
+        return items.stream().map(item -> item.withImage(first.get(item.id()))).toList();
+    }
+
     private static List<SearchResult.Item> items(JsonNode hits) {
         List<SearchResult.Item> items = new ArrayList<>();
         for (JsonNode hit : hits) {
@@ -129,7 +140,8 @@ public class SearchService {
                     doc.get("currency").asText(),
                     new Category(doc.get("categorySlug").asText(), doc.get("categoryName").asText()),
                     new SearchResult.Seller(UUID.fromString(doc.get("sellerId").asText()),
-                            doc.get("sellerSlug").asText(), doc.get("sellerName").asText())));
+                            doc.get("sellerSlug").asText(), doc.get("sellerName").asText()),
+                    null));
         }
         return items;
     }

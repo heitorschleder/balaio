@@ -97,6 +97,6 @@ test("records a shopper buying by card and following the package", async ({ page
   await expect(card.getByText("Delivered").first()).toBeVisible();
   await hold(page, 3000);
 
-  const gif = await saveGif(page, "demo-storefront", 960);
+  const gif = await saveGif(page, "demo-storefront", 960, 8);
   expect(statSync(gif).size).toBeLessThan(4 * 1024 * 1024);
 });

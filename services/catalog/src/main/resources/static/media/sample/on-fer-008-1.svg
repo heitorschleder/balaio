@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 480" width="480" height="480" role="img" aria-label="Sample image: Caixa de ferramentas plástica 16 polegadas">
+<title>Sample image: Caixa de ferramentas plástica 16 polegadas</title>
+<rect width="480" height="480" fill="#ece5da"/>
+<ellipse cx="240" cy="400" rx="150" ry="18" fill="#00000014"/>
+<g><rect stroke="#3b332a" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" fill="#c2572b" x="120" y="220" width="240" height="150" rx="10"/><path stroke="#3b332a" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" fill="none" d="M190 220 L190 180 L290 180 L290 220"/><path stroke="#3b332a" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" fill="none" d="M120 270 L360 270"/><rect stroke="#3b332a" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" fill="#e0b630" x="220" y="260" width="40" height="24" rx="4"/></g>
+</svg>

@@ -1,8 +1,11 @@
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
-import { SandboxTag } from "@/components/SandboxTag";
+import { Icon, SandboxTag } from "@heitorschleder/trama";
+import { ShoppingCart, Store } from "lucide-react";
+import { BalaioMark } from "@/components/BalaioMark";
 import { currentCart } from "@/lib/cart-cookie";
-import { HeaderSearch } from "./HeaderSearch";
+import { SANDBOX_DESCRIPTION } from "@/lib/sandbox";
+import { HeaderSearch, HeaderSearchFallback } from "./HeaderSearch";
 import styles from "./shop.module.css";
 
 /** Units in the shopper's cart, or null when there is no cart or the orders service is down. */
@@ -18,31 +21,37 @@ async function cartUnits(): Promise<number | null> {
 
 export default async function ShopLayout({ children }: { children: ReactNode }) {
   const units = await cartUnits();
+  const itemsText = units === 1 ? "1 item" : `${units} items`;
   return (
     <div className={styles.shell}>
       <header className={styles.header}>
         <div className={styles.bar}>
           <div className={styles.brand}>
             <Link href="/" className={styles.brandLink}>
+              <BalaioMark />
               Balaio
             </Link>
-            <SandboxTag />
+            <SandboxTag description={SANDBOX_DESCRIPTION} />
           </div>
-          <Suspense fallback={<HeaderSearch.Fallback />}>
+          <Suspense fallback={<HeaderSearchFallback />}>
             <HeaderSearch />
           </Suspense>
           <nav aria-label="Main" className={styles.nav}>
-            <Link href="/cart" className={styles.navLink}>
-              Cart
-              {units ? (
-                <span className={styles.count}>
-                  ({units}
-                  <span className="visually-hidden"> {units === 1 ? "item" : "items"}</span>)
-                </span>
-              ) : null}
+            <Link href="/cart" className={styles.navLink} aria-label={units ? `Cart, ${itemsText}` : undefined}>
+              {/* The count is drawn on the icon; the link's aria-label says it ("Cart, 2 items"). */}
+              <span className={styles.cartIcon}>
+                <Icon icon={ShoppingCart} size="lg" />
+                {units ? (
+                  <span className={styles.count} aria-hidden="true">
+                    {units > 99 ? "99+" : units}
+                  </span>
+                ) : null}
+              </span>
+              <span className={styles.navLabel}>Cart</span>
             </Link>
             <Link href="/seller" className={styles.navLink}>
-              Seller dashboard
+              <Icon icon={Store} size="lg" />
+              <span className={styles.navLabel}>Seller dashboard</span>
             </Link>
           </nav>
         </div>

@@ -18,8 +18,12 @@ public class ProductService {
     private final CategoryRepository categories;
     private final SearchOutbox outbox;
 
-    public ProductService(ProductRepository products, CategoryRepository categories, SearchOutbox outbox) {
+    private final ProductImageRepository images;
+
+    public ProductService(ProductRepository products, CategoryRepository categories, SearchOutbox outbox,
+                          ProductImageRepository images) {
         this.products = products;
+        this.images = images;
         this.categories = categories;
         this.outbox = outbox;
     }
@@ -63,8 +67,12 @@ public class ProductService {
         return products.listOwn(seller.id(), status, size, (page - 1) * size);
     }
 
+    public SellerProductSummary summaryOwn(Seller seller) {
+        return products.countsByStatus(seller.id());
+    }
+
     public PublicProduct getPublic(UUID id) {
-        return products.findPublic(id).orElseThrow(() -> notFound(id));
+        return products.findPublic(id).map(product -> product.withImages(images.imagesOf(id))).orElseThrow(() -> notFound(id));
     }
 
     private void checkReferences(ProductRequest request) {

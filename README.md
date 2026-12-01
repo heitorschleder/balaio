@@ -116,6 +116,18 @@ tracking code, history and, while the package is on its way, the latest sandbox 
 follows each package over shipping's WebSocket. A dropped socket reconnects with backoff, and after
 three failures the page polls every 10 s until the socket works again.
 
+The UI is built on [Trama](https://github.com/heitorschleder/trama), the kit shared with Vintém and
+Prosa. It is vendored as a tarball in `apps/web/vendor/` (ADR 0012) and uses the Balaio theme and
+lucide icons. The storefront has category navigation with icons, product cards with images, a product
+gallery with the seller, and checkout steps (cart, address, payment, delivery). The seller dashboard has
+a sidebar and a summary row of the seller's products by status, read from
+`GET /seller/products/summary`. Product images come from the catalog through the web app's `/media/`
+route. The sample products' images are drawings generated in the repo and labelled "Sample image".
+
+| A seller's store page | Product | Seller dashboard |
+|---|---|---|
+| ![A seller's store page with category icons and product cards](docs/screenshots/u3/after/03-seller-1440.png) | ![Product page with gallery and seller badge](docs/screenshots/u3/after/04-product-1440.png) | ![Seller products with summary row and sidebar](docs/screenshots/u3/after/13-seller-products-1440.png) |
+
 ### Orders and payment
 
 ```mermaid
@@ -252,6 +264,17 @@ curl -si -X PUT localhost:8420/seller/products/<id> -H "$KEY" -H 'If-Match: "1"'
 
 curl -s 'localhost:8420/search?q=leiteira'      # found within a second
 curl -s 'localhost:8420/products/<id>'          # public product page, read from Postgres
+curl -s localhost:8420/seller/products/summary -H "$KEY"   # {"active":…,"draft":…,"archived":…}
+```
+
+Product photos. `GET /products/{id}` lists `images` (`url`, `alt`) in order, and each search hit has its
+main `image` or `null`. The sample products have two drawn images each, marked "Sample image"
+(`scripts/sample-images/generate.mjs` draws them and writes the seed). The catalog serves them under
+`/media/`; the web app proxies that path. There is no upload yet.
+
+```bash
+curl -s localhost:8420/products/00000000-0000-4000-b200-000000000001 | jq .images
+curl -sI localhost:8420/media/sample/ca-caf-001-1.svg    # image/svg+xml
 ```
 
 Create a seller as the operator. The response shows the API key once.

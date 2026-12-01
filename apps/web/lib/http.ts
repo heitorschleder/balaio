@@ -11,6 +11,11 @@ const BASE_URLS: Record<Service, string> = {
   orders: process.env.ORDERS_URL ?? "http://localhost:8421",
   shipping: process.env.SHIPPING_URL ?? "http://localhost:8422",
 };
+/** Where a service is reached from this server, for the few callers that stream instead of parsing JSON. */
+export function serviceUrl(service: Service, path: string): string {
+  return BASE_URLS[service] + path;
+}
+
 const TIMEOUT_MS = 10_000;
 const PROBLEM_TYPE_BASE = "https://balaio.dev/problems/";
 

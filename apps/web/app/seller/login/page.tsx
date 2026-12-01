@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Notice } from "@/components/Notice";
-import { SandboxTag } from "@/components/SandboxTag";
+import { Notice, SandboxTag } from "@heitorschleder/trama";
+import { BalaioMark } from "@/components/BalaioMark";
+import { SANDBOX_DESCRIPTION } from "@/lib/sandbox";
 import { isSignInReason, SIGN_IN_REASONS } from "@/lib/seller-session";
 import { SignInForm } from "./SignInForm";
 import styles from "./login.module.css";
@@ -14,8 +15,11 @@ export default async function SellerLoginPage({ searchParams }: { searchParams: 
     <main className={styles.page}>
       <div className={styles.panel}>
         <div className={styles.brand}>
-          <span>Balaio seller dashboard</span>
-          <SandboxTag />
+          <span className={styles.brandName}>
+            <BalaioMark />
+            Balaio seller dashboard
+          </span>
+          <SandboxTag description={SANDBOX_DESCRIPTION} />
         </div>
         <h1>Sign in</h1>
         <p className={styles.intro}>

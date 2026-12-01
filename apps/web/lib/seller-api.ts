@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { ApiError, serviceFetch, type FetchOptions, type FetchResult } from "./http";
 import { problemMessage } from "./problems";
 import { endSellerSession, requireSellerKey } from "./seller-session";
-import type { SellerView } from "./types";
+import type { SellerProductSummary, SellerView } from "./types";
 
 /** Calls the catalog's seller API as the signed-in seller. A rejected key ends the session. */
 export async function sellerApi<T>(path: string, options: Omit<FetchOptions, "bearer"> = {}): Promise<FetchResult<T>> {
@@ -44,5 +44,19 @@ export async function loadSeller(): Promise<{ ok: true; seller: SellerView } | {
   } catch (error) {
     if (error instanceof ApiError) return { ok: false, message: problemMessage(error) };
     throw error;
+  }
+}
+
+/**
+ * The seller's product counts for the dashboard's summary row, or null when the catalog fails: the
+ * row says so and the product list below still renders. A rejected key still signs out.
+ */
+export async function loadSellerSummary(): Promise<SellerProductSummary | null> {
+  try {
+    return (await sellerApi<SellerProductSummary>("/seller/products/summary")).data;
+  } catch (error) {
+    if (!(error instanceof ApiError)) throw error;
+    console.error("seller summary unavailable:", error.message);
+    return null;
   }
 }

@@ -1,8 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Notice } from "@/components/Notice";
-import { PageHeader } from "@/components/PageHeader";
-import { StatusBadge } from "@/components/StatusBadge";
+import { Notice, PageHeader, StatusBadge } from "@heitorschleder/trama";
 import { categories as getCategories } from "@/lib/catalog";
 import { formatDateTime } from "@/lib/dates";
 import { ApiError } from "@/lib/http";
@@ -38,8 +36,8 @@ export default async function EditProductPage({ params, searchParams }: Props) {
     <>
       <PageHeader
         title={product.title}
-        badge={<StatusBadge {...STATUS_LABELS[product.status]} />}
-        back={{ href: "/seller/products", label: "Products" }}
+        badge={<StatusBadge label={STATUS_LABELS[product.status].label} tone={STATUS_LABELS[product.status].tone} icon={STATUS_LABELS[product.status].icon} />}
+        linkAs={Link} back={{ href: "/seller/products", label: "Products" }}
       />
       <p className={styles.meta}>
         <span>Created {formatDateTime(product.createdAt)}</span>
@@ -48,7 +46,7 @@ export default async function EditProductPage({ params, searchParams }: Props) {
         {product.status === "ACTIVE" && <Link href={`/products/${product.id}`}>View in the store</Link>}
       </p>
       {created && (
-        <div className="section">
+        <div className="tr-section">
           <Notice tone="success">
             Product created.
             {product.status === "DRAFT" && " It is a draft: set the status to Active to put it on sale."}

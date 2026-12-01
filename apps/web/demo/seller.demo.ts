@@ -42,7 +42,7 @@ test("records a seller listing a product", async ({ page }) => {
   await expect(page.getByText("Saved.")).toBeVisible();
   await hold(page);
 
-  await page.getByRole("link", { name: "Products" }).click();
+  await page.getByRole("link", { name: "Products", exact: true }).click();
   const row = page.getByRole("row").filter({ hasText: "Travessa de cerâmica oval" });
   await expect(row).toContainText("R$ 129,00");
   await expect(row).toContainText("Active");

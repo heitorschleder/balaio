@@ -1,26 +1,30 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import controls from "@/components/controls.module.css";
+import { buttonClass, Icon } from "@heitorschleder/trama";
+import { Search } from "lucide-react";
 import styles from "./shop.module.css";
 
 function SearchForm({ q }: { q: string }) {
   return (
     <form action="/" role="search" className={styles.search}>
-      <label htmlFor="header-q" className="visually-hidden">
+      <label htmlFor="header-q" className="tr-visually-hidden">
         Search products
       </label>
-      <input
-        key={q}
-        id="header-q"
-        name="q"
-        type="search"
-        defaultValue={q}
-        placeholder="Search products"
-        maxLength={200}
-        className={`${controls.input} ${styles.searchInput}`}
-      />
-      <button type="submit" className={`${controls.button} ${controls.primary}`}>
+      <div className={styles.searchField}>
+        <Icon icon={Search} className={styles.searchIcon} />
+        <input
+          key={q}
+          id="header-q"
+          name="q"
+          type="search"
+          defaultValue={q}
+          placeholder="Search products"
+          maxLength={200}
+          className={`tr-input ${styles.searchInput}`}
+        />
+      </div>
+      <button type="submit" className={buttonClass("primary")}>
         Search
       </button>
     </form>
@@ -32,6 +36,11 @@ export function HeaderSearch() {
   return <SearchForm q={useSearchParams().get("q") ?? ""} />;
 }
 
-HeaderSearch.Fallback = function HeaderSearchFallback() {
+/**
+ * The empty search box the server renders while `HeaderSearch` waits for the query string.
+ * A named export, not `HeaderSearch.Fallback`: a server component sees this module as client
+ * references, so a static property on one is `undefined` there.
+ */
+export function HeaderSearchFallback() {
   return <SearchForm q="" />;
-};
+}

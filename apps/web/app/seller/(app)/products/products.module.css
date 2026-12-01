@@ -66,4 +66,18 @@
   .wide {
     display: none;
   }
+
+  /* Leave room for price and status: long titles truncate instead of pushing them off-screen. */
+  .title {
+    max-width: 150px;
+  }
+}
+
+.summary {
+  margin-bottom: var(--space-5);
+}
+
+/* Three small counts fit side by side even on a phone. */
+.summary:global(.tr-stat-row) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }

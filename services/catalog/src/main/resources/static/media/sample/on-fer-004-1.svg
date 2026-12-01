@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 480" width="480" height="480" role="img" aria-label="Sample image: Trena de aço 5 m">
+<title>Sample image: Trena de aço 5 m</title>
+<rect width="480" height="480" fill="#ece5da"/>
+<ellipse cx="240" cy="400" rx="150" ry="18" fill="#00000014"/>
+<g><rect stroke="#3b332a" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" fill="#e0b630" x="150" y="170" width="180" height="180" rx="30"/><circle stroke="#3b332a" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" fill="#f4f1ea" cx="240" cy="260" r="40"/><path stroke="#3b332a" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" fill="#f4f1ea" d="M330 320 L390 320 L390 340 L330 340"/></g>
+</svg>

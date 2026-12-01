@@ -1,12 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { type ReactNode, Suspense } from "react";
-import { CopyButton } from "@/components/CopyButton";
-import { Notice } from "@/components/Notice";
-import { PageHeader } from "@/components/PageHeader";
-import { StatusBadge, type Tone } from "@/components/StatusBadge";
-import table from "@/components/table.module.css";
+import { CopyButton, type IconComponent, Notice, PageHeader, StatusBadge, type Tone } from "@heitorschleder/trama";
+import { Ban, CircleCheck, Clock, Hourglass } from "lucide-react";
+import { CheckoutSteps } from "@/components/CheckoutSteps";
 import { formatCep } from "@/lib/address";
+import { checkoutStep } from "@/lib/checkout-steps";
 import { formatDateTime, TIME_ZONE } from "@/lib/dates";
 import { ApiError } from "@/lib/http";
 import { formatMinor } from "@/lib/money";
@@ -24,11 +23,11 @@ import tracking from "./tracking.module.css";
 
 type Props = { params: Promise<{ id: string }> };
 
-const STATUS: Record<OrderStatus, { label: string; tone: Tone }> = {
-  AWAITING_PAYMENT: { label: "Awaiting payment", tone: "warning" },
-  PAYMENT_PENDING: { label: "Payment pending", tone: "info" },
-  CONFIRMED: { label: "Confirmed", tone: "success" },
-  CANCELLED: { label: "Cancelled", tone: "neutral" },
+const STATUS: Record<OrderStatus, { label: string; tone: Tone; icon: IconComponent }> = {
+  AWAITING_PAYMENT: { label: "Awaiting payment", tone: "warning", icon: Clock },
+  PAYMENT_PENDING: { label: "Payment pending", tone: "info", icon: Hourglass },
+  CONFIRMED: { label: "Confirmed", tone: "success", icon: CircleCheck },
+  CANCELLED: { label: "Cancelled", tone: "neutral", icon: Ban },
 };
 
 const DECLINE_REASONS: Record<string, string> = {
@@ -57,6 +56,7 @@ const SHIPPING_PUBLIC_URL = () => process.env.SHIPPING_PUBLIC_URL ?? "http://loc
 export default async function OrderPage({ params }: Props) {
   const order = await load((await params).id);
   const status = STATUS[order.status];
+  const step = checkoutStep(order.status);
   const pix = order.status === "PAYMENT_PENDING" ? order.payment?.pix : undefined;
 
   return (
@@ -64,27 +64,28 @@ export default async function OrderPage({ params }: Props) {
       <PageHeader
         title={
           <>
-            Order <span className="mono">{order.id.slice(0, 8)}</span>
+            Order <span className="tr-mono">{order.id.slice(0, 8)}</span>
           </>
         }
-        badge={<StatusBadge label={status.label} tone={status.tone} />}
+        badge={<StatusBadge {...status} />}
         description={`Placed ${formatDateTime(order.createdAt)} by ${order.buyer.name} (${order.buyer.email})`}
       />
+      {step !== "cancelled" && <CheckoutSteps current={step} />}
       <div className={styles.orderId}>
-        <span className="muted">Order number</span>
+        <span className="tr-muted">Order number</span>
         <code>{order.id}</code>
         <CopyButton value={order.id} label="Copy" />
       </div>
       <div className={styles.layout}>
-        <div className={table.wrap}>
-          <table className={table.table}>
+        <div className="tr-table-wrap">
+          <table className="tr-table">
             <thead>
               <tr>
                 <th scope="col">Product</th>
-                <th scope="col" className={table.num}>
+                <th scope="col" className="tr-num">
                   Qty
                 </th>
-                <th scope="col" className={table.num}>
+                <th scope="col" className="tr-num">
                   Total
                 </th>
               </tr>
@@ -94,12 +95,12 @@ export default async function OrderPage({ params }: Props) {
                 <tr key={line.productId}>
                   <td>
                     <Link href={`/products/${line.productId}`}>{line.title}</Link>
-                    <div className="muted">
+                    <div className="tr-muted">
                       {line.sellerName} · {formatMinor(line.unitPriceMinor, order.currency)} each
                     </div>
                   </td>
-                  <td className={`${table.num} num`}>{line.quantity}</td>
-                  <td className={`${table.num} num`}>{formatMinor(line.lineTotalMinor, order.currency)}</td>
+                  <td className="tr-num">{line.quantity}</td>
+                  <td className="tr-num">{formatMinor(line.lineTotalMinor, order.currency)}</td>
                 </tr>
               ))}
             </tbody>
@@ -108,7 +109,7 @@ export default async function OrderPage({ params }: Props) {
                 <th scope="row" colSpan={2}>
                   Order total
                 </th>
-                <td className={`${table.num} num ${styles.total}`}>{formatMinor(order.totalMinor, order.currency)}</td>
+                <td className={`tr-num ${styles.total}`}>{formatMinor(order.totalMinor, order.currency)}</td>
               </tr>
             </tfoot>
           </table>
@@ -133,7 +134,7 @@ export default async function OrderPage({ params }: Props) {
 
 function PaymentPanel({ order, pix }: { order: OrderView; pix?: { copyPaste: string; expiresAt: string } }) {
   const deadline = order.expiresAt && (
-    <p className="muted">Pay by {formatDateTime(order.expiresAt)}, or the items go back on sale.</p>
+    <p className="tr-muted">Pay by {formatDateTime(order.expiresAt)}, or the items go back on sale.</p>
   );
 
   switch (order.status) {
@@ -230,7 +231,7 @@ async function Delivery({ orderId }: { orderId: string }) {
 
 function DeliverySection({ children }: { children: ReactNode }) {
   return (
-    <section className={`section ${tracking.delivery}`} aria-labelledby="delivery">
+    <section className={`tr-section ${tracking.delivery}`} aria-labelledby="delivery">
       <h2 id="delivery">Delivery</h2>
       {children}
     </section>

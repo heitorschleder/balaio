@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 480" width="480" height="480" role="img" aria-label="Sample image: Prensa francesa 600 ml">
+<title>Sample image: Prensa francesa 600 ml</title>
+<rect width="480" height="480" fill="#e4e8e3"/>
+<ellipse cx="240" cy="400" rx="150" ry="18" fill="#00000014"/>
+<g><rect stroke="#3b332a" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" fill="#c8d3d6" x="175" y="160" width="130" height="220" rx="10"/><rect stroke="#3b332a" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" fill="#3b332a" x="170" y="140" width="140" height="24" rx="6"/><path stroke="#3b332a" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" fill="none" d="M240 140 L240 100 M220 100 L260 100"/><path stroke="#3b332a" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" fill="none" d="M305 200 C350 200 350 320 305 320"/><path stroke="#3b332a" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" fill="none" d="M175 300 L305 300"/></g>
+</svg>

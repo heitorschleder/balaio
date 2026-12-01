@@ -1,8 +1,7 @@
 import Link from "next/link";
-import { EmptyState } from "@/components/EmptyState";
-import { Notice } from "@/components/Notice";
-import { PageHeader } from "@/components/PageHeader";
-import table from "@/components/table.module.css";
+import { EmptyState, Notice, PageHeader } from "@heitorschleder/trama";
+import { ShoppingCart } from "lucide-react";
+import { CheckoutSteps } from "@/components/CheckoutSteps";
 import type { CartState } from "@/lib/cart";
 import { currentCart } from "@/lib/cart-cookie";
 import { ApiError } from "@/lib/http";
@@ -43,7 +42,7 @@ export default async function CartPage() {
     return (
       <>
         <PageHeader title="Cart" />
-        <EmptyState title="Your cart is empty">
+        <EmptyState icon={ShoppingCart} title="Your cart is empty">
           <Link href="/">Search the catalog</Link> and add products from their pages.
         </EmptyState>
       </>
@@ -57,17 +56,18 @@ export default async function CartPage() {
   return (
     <>
       <PageHeader title="Cart" description={units === 1 ? "1 item" : `${units} items`} />
+      <CheckoutSteps current="address" />
       <div className={styles.layout}>
-        <div className={table.wrap}>
-          <table className={`${table.table} ${styles.cartTable}`}>
+        <div className="tr-table-wrap">
+          <table className={`tr-table ${styles.cartTable}`}>
             <thead>
               <tr>
                 <th scope="col">Product</th>
-                <th scope="col" className={table.num}>
+                <th scope="col" className="tr-num">
                   Unit price
                 </th>
                 <th scope="col">Quantity</th>
-                <th scope="col" className={table.num}>
+                <th scope="col" className="tr-num">
                   Total
                 </th>
               </tr>
@@ -81,9 +81,9 @@ export default async function CartPage() {
                       {line.available ? (
                         <>
                           <Link href={`/products/${line.productId}`}>{line.title}</Link>
-                          <div className="muted">{line.sellerName}</div>
+                          <div className="tr-muted">{line.sellerName}</div>
                           {line.unitPriceMinor !== undefined && (
-                            <div className={`muted num ${styles.each}`}>{formatMinor(line.unitPriceMinor, cart.currency)} each</div>
+                            <div className={`tr-muted tr-num ${styles.each}`}>{formatMinor(line.unitPriceMinor, cart.currency)} each</div>
                           )}
                         </>
                       ) : (
@@ -93,13 +93,13 @@ export default async function CartPage() {
                         </>
                       )}
                     </td>
-                    <td className={`${table.num} num ${styles.unitPrice}`}>
+                    <td className={`tr-num ${styles.unitPrice}`}>
                       {line.unitPriceMinor === undefined ? "—" : formatMinor(line.unitPriceMinor, cart.currency)}
                     </td>
                     <td className={styles.quantityCell}>
                       <CartLineControls productId={line.productId} quantity={line.quantity} label={label} available={line.available} />
                     </td>
-                    <td className={`${table.num} num`}>
+                    <td className="tr-num">
                       {line.lineTotalMinor === undefined ? "—" : formatMinor(line.lineTotalMinor, cart.currency)}
                     </td>
                   </tr>
@@ -111,7 +111,7 @@ export default async function CartPage() {
                 <th scope="row" colSpan={3}>
                   Subtotal
                 </th>
-                <td className={`${table.num} num ${styles.subtotal}`}>{formatMinor(cart.subtotalMinor, cart.currency)}</td>
+                <td className={`tr-num ${styles.subtotal}`}>{formatMinor(cart.subtotalMinor, cart.currency)}</td>
               </tr>
             </tfoot>
           </table>

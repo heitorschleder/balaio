@@ -2,6 +2,7 @@ package dev.balaio.catalog.product;
 
 import static dev.balaio.catalog.TestProducts.body;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -10,6 +11,7 @@ import dev.balaio.catalog.TestProducts;
 import dev.balaio.catalog.TestSellers;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
@@ -178,5 +180,54 @@ class ProductApiTest extends IntegrationTestBase {
         assertThat(categories).hasSize(8);
         assertThat(categories.at("/0/slug").asText()).isEqualTo("cafe");
         assertThat(categories.at("/0/name").asText()).isEqualTo("Cafés e chás");
+    }
+
+    @Test
+    void publicProductListsItsImagesInPositionOrder() {
+        var seller = TestSellers.create(api());
+        UUID withImages = TestProducts.create(api(), seller, body("IMG-1", "Bule de ágata 1 L", "cozinha", 6990, "ACTIVE"));
+        UUID without = TestProducts.create(api(), seller, body("IMG-2", "Bule sem foto", "cozinha", 6990, "ACTIVE"));
+        jdbc.sql("""
+                INSERT INTO product_image (product_id, position, url, alt) VALUES
+                    (:id, 1, '/media/test/bule-2.svg', 'Bule, detalhe'),
+                    (:id, 0, '/media/test/bule-1.svg', 'Bule de ágata')""")
+                .param("id", withImages).update();
+
+        JsonNode images = getPublic(withImages).getBody().get("images");
+        assertThat(images).hasSize(2);
+        assertThat(images.get(0).get("url").asText()).isEqualTo("/media/test/bule-1.svg");
+        assertThat(images.get(0).get("alt").asText()).isEqualTo("Bule de ágata");
+        assertThat(images.get(1).get("url").asText()).isEqualTo("/media/test/bule-2.svg");
+        assertThat(getPublic(without).getBody().get("images")).isEmpty();
+    }
+
+    @Test
+    void imageUrlsMustBeMediaPaths() {
+        var seller = TestSellers.create(api());
+        UUID id = TestProducts.create(api(), seller, body("IMG-3", "Bule", "cozinha", 6990, null));
+        assertThatThrownBy(() -> jdbc.sql(
+                        "INSERT INTO product_image (product_id, position, url, alt) VALUES (:id, 0, 'https://evil.example/x.svg', 'x')")
+                .param("id", id).update())
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void sellerSummaryCountsOwnProductsByStatus() {
+        var seller = TestSellers.create(api());
+        var other = TestSellers.create(api());
+        TestProducts.create(api(), seller, body("SUM-1", "Rascunho", "casa", 1000, null));
+        TestProducts.create(api(), seller, body("SUM-2", "À venda", "casa", 1000, "ACTIVE"));
+        TestProducts.create(api(), seller, body("SUM-3", "Arquivado", "casa", 1000, "ARCHIVED"));
+        TestProducts.create(api(), other, body("SUM-4", "De outra loja", "casa", 1000, "ACTIVE"));
+
+        var summary = api().get().uri("/seller/products/summary").header("Authorization", seller.bearer())
+                .retrieve().toEntity(JsonNode.class);
+        assertThat(summary.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(summary.getBody().get("active").asLong()).isEqualTo(1);
+        assertThat(summary.getBody().get("draft").asLong()).isEqualTo(1);
+        assertThat(summary.getBody().get("archived").asLong()).isEqualTo(1);
+
+        var anonymous = api().get().uri("/seller/products/summary").retrieve().toEntity(JsonNode.class);
+        assertThat(anonymous.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
     }
 }

@@ -50,6 +50,11 @@ public class SellerProductController {
         return new ProductPage(products.listOwn(seller, status, page, size), page, size);
     }
 
+    @GetMapping("/summary")
+    SellerProductSummary summary(@RequestAttribute(CurrentSeller.ATTRIBUTE) Seller seller) {
+        return products.summaryOwn(seller);
+    }
+
     @GetMapping("/{id}")
     ResponseEntity<Product> get(@RequestAttribute(CurrentSeller.ATTRIBUTE) Seller seller, @PathVariable UUID id) {
         Product product = products.getOwn(seller, id);

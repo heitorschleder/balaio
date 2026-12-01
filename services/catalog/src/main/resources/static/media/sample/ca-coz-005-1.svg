@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 480" width="480" height="480" role="img" aria-label="Sample image: Coador de pano com suporte de madeira">
+<title>Sample image: Coador de pano com suporte de madeira</title>
+<rect width="480" height="480" fill="#e4e8e3"/>
+<ellipse cx="240" cy="400" rx="150" ry="18" fill="#00000014"/>
+<g><path stroke="#3b332a" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" fill="#f4f1ea" d="M150 140 L330 140 L270 290 L210 290 Z"/><path stroke="#3b332a" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" fill="none" d="M150 140 L130 380 M330 140 L350 380 M120 380 L360 380"/><rect stroke="#3b332a" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" fill="#b88a5a" x="205" y="300" width="70" height="70" rx="6"/></g>
+</svg>

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 480" width="480" height="480" role="img" aria-label="Sample image: Balança digital para café com timer">
+<title>Sample image: Balança digital para café com timer</title>
+<rect width="480" height="480" fill="#e4e8e3"/>
+<ellipse cx="240" cy="400" rx="150" ry="18" fill="#00000014"/>
+<g><rect stroke="#3b332a" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" fill="#2b2b2b" x="120" y="260" width="240" height="90" rx="14"/><rect stroke="#3b332a" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" fill="#9aa1a6" x="140" y="240" width="200" height="24" rx="6"/><rect stroke="#3b332a" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" fill="#cfe3c8" x="160" y="290" width="90" height="36" rx="4"/><circle stroke="#3b332a" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" fill="#9aa1a6" cx="300" cy="308" r="14"/></g>
+</svg>

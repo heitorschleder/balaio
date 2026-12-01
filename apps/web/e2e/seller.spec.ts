@@ -19,7 +19,10 @@ test("a seller creates a draft, puts it on sale and signs out", async ({ page, r
   const seller = await createSeller(request);
   await signInAsSeller(page, seller);
   await expect(page.getByText("You have no products yet")).toBeVisible();
-  await expect(page.getByRole("link", { name: seller.name })).toBeVisible();
+  await expect(page.getByText(seller.name)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Store page" })).toHaveAttribute("href", `/sellers/${seller.slug}`);
+  await expect(page.getByRole("link", { name: "Products", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.locator(".tr-stat").filter({ hasText: "Drafts" })).toContainText("0");
 
   await page.getByRole("link", { name: "New product" }).click();
   await page.getByLabel("SKU").fill("LT-001");
@@ -39,7 +42,8 @@ test("a seller creates a draft, puts it on sale and signs out", async ({ page, r
   await expect(page.getByText("Saved.")).toBeVisible();
   await expect(page.getByRole("link", { name: "View in the store" })).toBeVisible();
 
-  await page.getByRole("link", { name: "Products" }).click();
+  await page.getByRole("link", { name: "Products", exact: true }).click();
+  await expect(page.locator(".tr-stat").filter({ hasText: "Active" })).toContainText("1");
   const row = page.getByRole("row").filter({ hasText: "Leiteira de inox 1 L" });
   await expect(row).toContainText("R$ 74,90");
   await expect(row).toContainText("Active");

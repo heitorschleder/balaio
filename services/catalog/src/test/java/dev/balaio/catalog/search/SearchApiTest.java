@@ -141,4 +141,21 @@ class SearchApiTest extends IntegrationTestBase {
             assertThat(response.getBody().get("type").asText()).endsWith("/validation");
         }
     }
+
+    @Test
+    void itemsCarryTheirFirstImageOrNull() {
+        UUID cafeteira = jdbc.sql("SELECT id FROM product WHERE sku = 'S-1' AND seller_id = (SELECT id FROM seller WHERE slug = :slug)")
+                .param("slug", a.slug()).query(UUID.class).single();
+        jdbc.sql("""
+                INSERT INTO product_image (product_id, position, url, alt) VALUES
+                    (:id, 0, '/media/test/cafeteira-1.svg', 'Cafeteira italiana'),
+                    (:id, 1, '/media/test/cafeteira-2.svg', 'Cafeteira, detalhe')
+                ON CONFLICT DO NOTHING""")
+                .param("id", cafeteira).update();
+
+        JsonNode result = search("q=cafeteira&seller=" + a.slug());
+        assertThat(result.at("/items/0/image/url").asText()).isEqualTo("/media/test/cafeteira-1.svg");
+        assertThat(result.at("/items/0/image/alt").asText()).isEqualTo("Cafeteira italiana");
+        assertThat(search("q=furadeira&seller=" + a.slug()).at("/items/0/image").isNull()).isTrue();
+    }
 }

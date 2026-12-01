@@ -1,9 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { Notice } from "@/components/Notice";
-import { SubmitButton } from "@/components/SubmitButton";
-import controls from "@/components/controls.module.css";
+import { Notice, SubmitButton } from "@heitorschleder/trama";
 import type { CardField } from "@/lib/payment";
 import { pay, type PayState } from "./actions";
 import styles from "./order.module.css";
@@ -19,10 +17,10 @@ export function PayForm({ orderId, initialKey }: { orderId: string; initialKey: 
   const [method, setMethod] = useState<"CARD" | "PIX">("CARD");
 
   return (
-    <form action={action} className="stack" aria-labelledby="pay-title" noValidate>
+    <form action={action} className="tr-stack" aria-labelledby="pay-title" noValidate>
       <h2 id="pay-title">Pay</h2>
       <fieldset className={styles.methods}>
-        <legend className={controls.label}>Payment method</legend>
+        <legend className="tr-field__label">Payment method</legend>
         {(["CARD", "PIX"] as const).map((value) => (
           <label key={value} className={styles.method}>
             <input type="radio" name="method" value={value} checked={method === value} onChange={() => setMethod(value)} />
@@ -39,13 +37,13 @@ export function PayForm({ orderId, initialKey }: { orderId: string; initialKey: 
             <Field name="cvc" label="Security code" error={state.fieldErrors.cvc} autoComplete="cc-csc" inputMode="numeric" />
           </div>
           <Field name="holderName" label="Name on card" error={state.fieldErrors.holderName} autoComplete="cc-name" defaultValue={state.kept.holderName} />
-          <p className={controls.hint}>
+          <p className="tr-field__hint">
             Sandbox cards: 4111 1111 1111 1111 is approved, a number ending in 0005 is declined. Any future expiry and
             any security code.
           </p>
         </>
       ) : (
-        <p className="muted">You get a Pix copy-and-paste code to pay from your bank app. The order is confirmed when the Pix arrives.</p>
+        <p className="tr-muted">You get a Pix copy-and-paste code to pay from your bank app. The order is confirmed when the Pix arrives.</p>
       )}
 
       {state.status === "error" && <Notice tone="error">{state.message}</Notice>}
@@ -75,8 +73,8 @@ function Field({
 }) {
   const errorId = `${name}-error`;
   return (
-    <div className={controls.field}>
-      <label htmlFor={name} className={controls.label}>
+    <div className="tr-field">
+      <label htmlFor={name} className="tr-field__label">
         {label}
       </label>
       <input
@@ -85,12 +83,12 @@ function Field({
         autoComplete={autoComplete}
         inputMode={inputMode}
         defaultValue={defaultValue}
-        className={controls.input}
+        className="tr-input"
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? errorId : undefined}
       />
       {error && (
-        <span id={errorId} className={controls.fieldError}>
+        <span id={errorId} className="tr-field__error">
           {error}
         </span>
       )}

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 480" width="480" height="480" role="img" aria-label="Sample image: Chaleira elétrica 1,7 L">
+<title>Sample image: Chaleira elétrica 1,7 L</title>
+<rect width="480" height="480" fill="#e4e8e3"/>
+<ellipse cx="240" cy="400" rx="150" ry="18" fill="#00000014"/>
+<g><path stroke="#3b332a" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" fill="#d9d4cc" d="M150 380 C140 290 170 210 240 210 C310 210 340 290 330 380 Z"/><path stroke="#3b332a" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" fill="none" d="M190 215 C190 150 290 150 290 215"/><path stroke="#3b332a" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" fill="none" d="M150 300 L105 250"/><rect stroke="#3b332a" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" fill="#3b332a" x="220" y="190" width="40" height="20" rx="6"/></g>
+</svg>

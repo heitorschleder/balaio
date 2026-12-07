@@ -1,5 +1,5 @@
 import type { IconComponent, Tone } from "@heitorschleder/trama";
-import { FileCheck, FileClock, FileExclamationPoint, FileMinus, FileX } from "lucide-react";
+import { FileCheck, FileClock, FileExclamationPoint, FileMinus, FileWarning, FileX, FileX2 } from "lucide-react";
 import type { InvoiceStatus, OrderInvoice } from "./types";
 
 /** How an invoice's status reads on the order page. */
@@ -9,6 +9,8 @@ export const INVOICE_STATUS: Record<InvoiceStatus, { label: string; tone: Tone; 
   REJECTED: { label: "Rejected", tone: "danger", icon: FileX },
   FAILED: { label: "Not issued", tone: "danger", icon: FileExclamationPoint },
   SKIPPED: { label: "Not issued", tone: "neutral", icon: FileMinus },
+  CANCELLED: { label: "Cancelled", tone: "neutral", icon: FileX2 },
+  RETURN_REQUIRED: { label: "Return invoice needed", tone: "warning", icon: FileWarning },
 };
 
 const SKIP_REASONS: Record<string, string> = {
@@ -40,6 +42,10 @@ export function invoiceNote(invoice: OrderInvoice): string | null {
       return `Could not be issued: ${invoice.reason ?? "no reason given"}`;
     case "SKIPPED":
       return SKIP_REASONS[invoice.reason ?? ""] ?? "No invoice was issued.";
+    case "CANCELLED":
+      return "Cancelled in Talão after the refund.";
+    case "RETURN_REQUIRED":
+      return `Too late to cancel (${invoice.reason ?? "Talão refused"}). The seller issues a return invoice.`;
   }
 }
 

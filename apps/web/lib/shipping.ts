@@ -40,6 +40,7 @@ export async function getTracking(code: string, { baseUrl }: { baseUrl?: string 
     destination: { city: v.destination.city, state: v.destination.state },
     items: v.items.map(({ title, quantity }) => ({ title, quantity })),
     timeline: v.timeline.map(({ status, note, at }) => (note == null ? { status, at } : { status, note, at })),
+    ...(v.returnToSeller === true && { returnToSeller: true }),
     ...(p && {
       currentPosition: {
         lat: p.lat,

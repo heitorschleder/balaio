@@ -64,7 +64,7 @@ export default async function OrderPage({ params }: Props) {
         badge={<StatusBadge {...status} />}
         description={`Placed ${formatDateTime(order.createdAt)} by ${order.buyer.name} (${order.buyer.email})`}
       />
-      {step !== "cancelled" && <CheckoutSteps current={step} />}
+      {step !== "closed" && <CheckoutSteps current={step} />}
       <div className={styles.orderId}>
         <span className="tr-muted">Order number</span>
         <code>{order.id}</code>
@@ -105,6 +105,14 @@ export default async function OrderPage({ params }: Props) {
                 </th>
                 <td className={`tr-num ${styles.total}`}>{formatMinor(order.totalMinor, order.currency)}</td>
               </tr>
+              {order.refundedMinor != null && (
+                <tr>
+                  <th scope="row" colSpan={2}>
+                    Refunded
+                  </th>
+                  <td className="tr-num">−{formatMinor(order.refundedMinor, order.currency)}</td>
+                </tr>
+              )}
             </tfoot>
           </table>
         </div>
@@ -116,10 +124,10 @@ export default async function OrderPage({ params }: Props) {
           {order.shippingAddress && <AddressPanel address={order.shippingAddress} />}
         </div>
       </div>
-      {order.status === "CONFIRMED" && (
+      {(order.status === "CONFIRMED" || order.status === "REFUNDED") && (
         // Shipping is read after the rest of the page is sent: a slow shipping service delays only this section.
         <Suspense fallback={<DeliverySection><p role="status">Loading tracking…</p></DeliverySection>}>
-          <Delivery orderId={order.id} />
+          <Delivery orderId={order.id} refunded={order.status === "REFUNDED"} />
         </Suspense>
       )}
       {order.invoices && order.invoices.length > 0 && <Invoices orderId={order.id} invoices={order.invoices} />}
@@ -164,8 +172,21 @@ function PaymentPanel({ order, pix }: { order: OrderView; pix?: { copyPaste: str
       );
     case "CONFIRMED":
       return (
-        <Notice tone="success">
-          Paid {order.payment?.method === "PIX" ? "by Pix" : "by card"}.
+        <>
+          <Notice tone="success">Paid {paidWith(order)}.</Notice>
+          {order.refundedMinor != null && (
+            <p className="tr-muted">
+              {formatMinor(order.refundedMinor, order.currency)} of it was refunded {refundedTo(order)}. The rest of the
+              order stands.
+            </p>
+          )}
+        </>
+      );
+    case "REFUNDED":
+      return (
+        <Notice tone="info">
+          Refunded in full: {formatMinor(order.refundedMinor ?? order.totalMinor, order.currency)} went back{" "}
+          {refundedTo(order)}. Packages not picked up yet were cancelled; any already on their way go back to the seller.
         </Notice>
       );
     case "CANCELLED":
@@ -178,6 +199,14 @@ function PaymentPanel({ order, pix }: { order: OrderView; pix?: { copyPaste: str
         </Notice>
       );
   }
+}
+
+function paidWith(order: OrderView): string {
+  return order.payment?.method === "PIX" ? "by Pix" : "by card";
+}
+
+function refundedTo(order: OrderView): string {
+  return order.payment?.method === "PIX" ? "to the account that paid the Pix" : "to the card";
 }
 
 function AddressPanel({ address }: { address: DeliveryAddress }) {
@@ -199,12 +228,14 @@ function AddressPanel({ address }: { address: DeliveryAddress }) {
 }
 
 /** Paid orders ship one package per seller; each is followed live (ADR 0009, ADR 0011). */
-async function Delivery({ orderId }: { orderId: string }) {
+async function Delivery({ orderId, refunded }: { orderId: string; refunded: boolean }) {
   const result = await loadTracking(orderId);
   return (
     <DeliverySection>
       {!result.ok ? (
         <Notice tone="info">Tracking is unavailable right now. Your order is confirmed; reload this page in a moment.</Notice>
+      ) : result.shipments.length === 0 && refunded ? (
+        <p>No package was sent for this order.</p>
       ) : result.shipments.length === 0 ? (
         <>
           <AutoRefresh />

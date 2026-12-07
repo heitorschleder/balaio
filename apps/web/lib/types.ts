@@ -122,10 +122,12 @@ export interface CartView {
   orderId?: string;
   items: CartLine[];
   subtotalMinor: number;
+  /** Refunded of the whole order's payment (not only this seller's part); absent when nothing. */
+  refundedMinor?: number;
   currency: string;
 }
 
-export type OrderStatus = "AWAITING_PAYMENT" | "PAYMENT_PENDING" | "CONFIRMED" | "CANCELLED";
+export type OrderStatus = "AWAITING_PAYMENT" | "PAYMENT_PENDING" | "CONFIRMED" | "CANCELLED" | "REFUNDED";
 
 export interface OrderLine {
   productId: string;
@@ -151,6 +153,8 @@ export interface OrderView {
   buyer: { name: string; email: string };
   lines: OrderLine[];
   totalMinor: number;
+  /** What Vintém refunded of the payment; absent when nothing. A partial refund leaves the order CONFIRMED. */
+  refundedMinor?: number;
   currency: string;
   expiresAt?: string;
   declineReason?: string;
@@ -158,24 +162,27 @@ export interface OrderView {
   payment?: OrderPayment;
   /** Absent only on orders placed before addresses were required. */
   shippingAddress?: DeliveryAddress;
-  /** One per seller package; present only on confirmed orders, and only when invoicing is on (ADR 0016). */
+  /** One per seller package; only on confirmed or refunded orders, and only when invoicing is on (ADR 0016). */
   invoices?: OrderInvoice[];
   createdAt: string;
 }
 
-/** PENDING until the orders service has an answer from Talão; the rest are stored and final. */
-export type InvoiceStatus = "PENDING" | "AUTHORIZED" | "REJECTED" | "FAILED" | "SKIPPED";
+/**
+ * PENDING until the orders service has an answer from Talão. After a full refund an AUTHORIZED invoice becomes
+ * CANCELLED, or RETURN_REQUIRED when Talão no longer cancels it (ADR 0017).
+ */
+export type InvoiceStatus = "PENDING" | "AUTHORIZED" | "REJECTED" | "FAILED" | "SKIPPED" | "CANCELLED" | "RETURN_REQUIRED";
 
 /** A seller package's invoice, issued in the seller's name by Talão's sandbox. */
 export interface OrderInvoice {
   sellerId: string;
   sellerName: string;
   status: InvoiceStatus;
-  /** series, number and accessKey only for AUTHORIZED and REJECTED. */
+  /** series, number and accessKey once Talão numbered it. */
   series?: number;
   number?: number;
   accessKey?: string;
-  /** REJECTED "<code>: <text>", FAILED Talão's detail, SKIPPED NO_TAX_ID | SELLER_NOT_SET_UP | NO_NCM. */
+  /** REJECTED "<code>: <text>", FAILED and RETURN_REQUIRED Talão's detail, SKIPPED NO_TAX_ID | SELLER_NOT_SET_UP | NO_NCM. */
   reason?: string;
 }
 
@@ -195,8 +202,8 @@ export interface DeliveryAddress extends ShippingAddress {
   recipient: string;
 }
 
-/** A seller package's status in the shipping service (ADR 0009). */
-export type ShipmentStatus = "READY_FOR_PICKUP" | "ASSIGNED" | "PICKED_UP" | "DELIVERED" | "DELIVERY_FAILED";
+/** A seller package's status in the shipping service (ADR 0009); CANCELLED when refunded before pickup (ADR 0017). */
+export type ShipmentStatus = "READY_FOR_PICKUP" | "ASSIGNED" | "PICKED_UP" | "DELIVERED" | "DELIVERY_FAILED" | "CANCELLED";
 
 /** GET /orders/{id}/shipments in the shipping service. */
 export interface OrderShipment {
@@ -204,6 +211,8 @@ export interface OrderShipment {
   sellerId: string;
   sellerName: string;
   status: ShipmentStatus;
+  /** The order was refunded after the package left the seller. */
+  returnToSeller?: boolean;
 }
 
 /** A GPS point the courier app recorded (sandbox GPS). */
@@ -224,6 +233,8 @@ export interface TrackingView {
   timeline: { status: ShipmentStatus; note?: string; at: string }[];
   /** Only while the package is PICKED_UP. */
   currentPosition?: TrackingPosition;
+  /** True when the order was refunded after the package left the seller; absent otherwise. */
+  returnToSeller?: boolean;
   updatedAt: string;
 }
 
@@ -237,6 +248,8 @@ export interface SellerOrder {
   destination?: { city: string; state: string };
   lines: { productId: string; sku: string; title: string; unitPriceMinor: number; quantity: number; lineTotalMinor: number }[];
   subtotalMinor: number;
+  /** Refunded of the whole order's payment (not only this seller's part); absent when nothing. */
+  refundedMinor?: number;
   currency: string;
 }
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   applyMessage,
   describeEvent,
+  isFinished,
   failuresAfterClose,
   isTrackingCode,
   mergeView,
@@ -157,5 +158,17 @@ describe("describeEvent", () => {
       "Delivery failed: nobody was there to receive it",
     );
     expect(describeEvent({ status: "DELIVERY_FAILED", note: "LOST_IN_RAIN" })).toBe("Delivery failed: lost in rain");
+  });
+
+  it("explains what a refund did to the package", () => {
+    expect(describeEvent({ status: "CANCELLED", note: "ORDER_REFUNDED" })).toBe("Cancelled: the order was refunded");
+    expect(describeEvent({ status: "PICKED_UP", note: "RETURN_TO_SELLER" })).toBe(
+      "On its way: the order was refunded, so the package goes back to the seller",
+    );
+  });
+
+  it("treats a cancelled package as finished", () => {
+    expect(isFinished("CANCELLED")).toBe(true);
+    expect(isFinished("PICKED_UP")).toBe(false);
   });
 });

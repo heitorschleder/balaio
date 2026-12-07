@@ -21,7 +21,7 @@ export function isTrackingCode(code: string): boolean {
 }
 
 export function isFinished(status: ShipmentStatus): boolean {
-  return status === "DELIVERED" || status === "DELIVERY_FAILED";
+  return status === "DELIVERED" || status === "DELIVERY_FAILED" || status === "CANCELLED";
 }
 
 /** `http://host:8422` → `ws://host:8422/ws/tracking/<code>`; a path in the base (`https://host/shipping`) is kept. */
@@ -126,18 +126,22 @@ export const STATUS_LABELS: Record<ShipmentStatus, string> = {
   PICKED_UP: "On its way",
   DELIVERED: "Delivered",
   DELIVERY_FAILED: "Delivery failed",
+  CANCELLED: "Cancelled",
 };
 
-const FAILURE_REASONS: Record<string, string> = {
+/** Timeline notes: why a delivery failed, or what a refund did to the package (ADR 0017). */
+const NOTES: Record<string, string> = {
+  ORDER_REFUNDED: "the order was refunded",
+  RETURN_TO_SELLER: "the order was refunded, so the package goes back to the seller",
   RECIPIENT_ABSENT: "nobody was there to receive it",
   ADDRESS_NOT_FOUND: "the courier could not find the address",
   REFUSED: "the package was refused at the door",
   DAMAGED: "the package was damaged",
 };
 
-/** One timeline line in the buyer's words. Notes are failure reasons, the only notes shipping writes. */
+/** One timeline line in the buyer's words. Notes are failure reasons and refund outcomes. */
 export function describeEvent(event: { status: ShipmentStatus; note?: string }): string {
   const label = STATUS_LABELS[event.status] ?? event.status;
   if (!event.note) return label;
-  return `${label}: ${FAILURE_REASONS[event.note] ?? event.note.toLowerCase().replaceAll("_", " ")}`;
+  return `${label}: ${NOTES[event.note] ?? event.note.toLowerCase().replaceAll("_", " ")}`;
 }

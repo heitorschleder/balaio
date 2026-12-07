@@ -79,4 +79,10 @@ describe("getTracking", () => {
       currentPosition: { lat: -25.4, lng: -49.2, accuracyM: 12, recordedAt: "2026-11-30T12:01:00Z" },
     });
   });
+
+  it("keeps the return-to-seller flag of a refunded order's package", async () => {
+    routes = { "/tracking/BLAAAAAAAAAA": json({ ...view("BLAAAAAAAAAA", "Casa Aroma"), returnToSeller: true }) };
+
+    expect((await getTracking("BLAAAAAAAAAA", { baseUrl })).returnToSeller).toBe(true);
+  });
 });

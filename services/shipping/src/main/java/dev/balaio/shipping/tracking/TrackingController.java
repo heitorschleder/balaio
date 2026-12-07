@@ -15,7 +15,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 class TrackingController {
 
-    record OrderShipment(String trackingCode, UUID sellerId, String sellerName, String status) {}
+    /** {@code returnToSeller}: the order was refunded after the package left the seller (ADR 0017). */
+    record OrderShipment(String trackingCode, UUID sellerId, String sellerName, String status, boolean returnToSeller) {}
 
     private final ShipmentRepository shipments;
     private final TrackingViews views;
@@ -34,7 +35,8 @@ class TrackingController {
     @GetMapping("/orders/{orderId}/shipments")
     List<OrderShipment> forOrder(@PathVariable UUID orderId) {
         return shipments.forOrder(orderId).stream()
-                .map(s -> new OrderShipment(s.trackingCode(), s.sellerId(), s.sellerName(), s.status().name()))
+                .map(s -> new OrderShipment(s.trackingCode(), s.sellerId(), s.sellerName(), s.status().name(),
+                        s.returnToSeller()))
                 .toList();
     }
 

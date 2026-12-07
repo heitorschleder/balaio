@@ -97,6 +97,8 @@ class RefundHandlingTest extends IntegrationTestBase {
         JsonNode mine = api().get().uri("/courier/shipments").header("Authorization", "Bearer " + key).retrieve()
                 .body(JsonNode.class);
         assertThat(mine.get(0).get("returnToSeller").asBoolean()).isTrue();
+        JsonNode list = api().get().uri("/orders/{o}/shipments", orderId).retrieve().body(JsonNode.class);
+        assertThat(list.get(0).get("returnToSeller").asBoolean()).isTrue();
     }
 
     @Test

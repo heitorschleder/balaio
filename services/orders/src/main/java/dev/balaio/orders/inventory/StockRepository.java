@@ -16,6 +16,7 @@ import org.springframework.stereotype.Repository;
 public class StockRepository {
 
     private static final int MOVEMENTS_SHOWN = 50;
+    static final String RETURN_REASON = "refund: package cancelled before pickup";
 
     private final JdbcClient jdbc;
 
@@ -152,5 +153,39 @@ public class StockRepository {
                         """)
                 .param("p", productId).param("kind", kind).param("delta", delta).param("after", availableAfter)
                 .param("order", orderId).param("reason", reason).update();
+    }
+
+    /**
+     * A refunded order's package that never left the seller: puts that seller's sold units of the order back on
+     * sale, one RETURNED movement per product, and returns how many units came back. Only for a REFUNDED order,
+     * and only once: the reservations move from COMMITTED to RELEASED. Run inside a transaction.
+     */
+    public int returnPackage(UUID orderId, UUID sellerId) {
+        Boolean refunded = jdbc.sql("SELECT status = 'REFUNDED' FROM customer_order WHERE id = :o FOR UPDATE")
+                .param("o", orderId).query(Boolean.class).optional().orElse(false);
+        if (!refunded) {
+            return 0;
+        }
+        String sellersProducts = "SELECT product_id FROM order_line WHERE order_id = :o AND seller_id = :s";
+        // Stock rows in product order, as checkout and release take them.
+        jdbc.sql("SELECT product_id FROM stock WHERE product_id IN (" + sellersProducts + ") ORDER BY product_id FOR UPDATE")
+                .param("o", orderId).param("s", sellerId).query(UUID.class).list();
+        return jdbc.sql("""
+                        WITH returned AS (
+                            UPDATE reservation SET status = 'RELEASED'
+                            WHERE order_id = :o AND status = 'COMMITTED' AND product_id IN (%s)
+                            RETURNING product_id, quantity
+                        ), restocked AS (
+                            UPDATE stock s SET available = s.available + r.quantity, updated_at = now()
+                            FROM returned r WHERE s.product_id = r.product_id
+                            RETURNING s.product_id, s.available, r.quantity
+                        ), recorded AS (
+                            INSERT INTO stock_movement (product_id, kind, delta, available_after, order_id, reason)
+                            SELECT product_id, 'RETURNED', quantity, available, :o, :reason FROM restocked
+                            RETURNING delta
+                        )
+                        SELECT COALESCE(SUM(delta), 0) FROM recorded
+                        """.formatted(sellersProducts))
+                .param("o", orderId).param("s", sellerId).param("reason", RETURN_REASON).query(Integer.class).single();
     }
 }

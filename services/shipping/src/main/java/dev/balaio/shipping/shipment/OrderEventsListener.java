@@ -1,9 +1,11 @@
 package dev.balaio.shipping.shipment;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.heitorschleder.reliability.inbox.Inbox;
 import java.nio.charset.StandardCharsets;
+import java.util.UUID;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.common.header.Header;
 import org.slf4j.Logger;
@@ -13,24 +15,32 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Turns {@code order.confirmed} into shipments. The inbox mark and the shipments commit together, so a
- * redelivered record (relay resend, rebalance) is dropped; the unique (order, seller) key covers the
- * same order published twice under different message ids.
+ * Turns {@code order.confirmed} into shipments and applies {@code order.refunded} to them (ADR 0017). Both come
+ * from the same topic keyed by order, so a refund is always handled after its order's confirmation. The inbox
+ * mark and the changes commit together, so a redelivered record (relay resend, rebalance) is dropped; the unique
+ * (order, seller) key and the refund's conditional updates cover the same event published twice under different
+ * message ids.
  */
 @Component
-class OrderConfirmedListener {
+class OrderEventsListener {
 
     static final String CONSUMER = "shipping";
 
-    private static final Logger log = LoggerFactory.getLogger(OrderConfirmedListener.class);
+    private static final Logger log = LoggerFactory.getLogger(OrderEventsListener.class);
+
+    static final String ORDER_CONFIRMED = "order.confirmed";
+    static final String ORDER_REFUNDED = "order.refunded";
 
     private final ShipmentCreator creator;
+    private final RefundHandler refunds;
     private final Inbox inbox;
     private final ObjectMapper json;
     private final TransactionTemplate tx;
 
-    OrderConfirmedListener(ShipmentCreator creator, Inbox inbox, ObjectMapper json, TransactionTemplate tx) {
+    OrderEventsListener(ShipmentCreator creator, RefundHandler refunds, Inbox inbox, ObjectMapper json,
+            TransactionTemplate tx) {
         this.creator = creator;
+        this.refunds = refunds;
         this.inbox = inbox;
         this.json = json;
         this.tx = tx;
@@ -38,12 +48,22 @@ class OrderConfirmedListener {
 
     @KafkaListener(topics = "balaio.orders.v1", groupId = CONSUMER)
     void on(ConsumerRecord<String, String> record) {
-        if (!"order.confirmed".equals(header(record, "message-type"))) {
+        String type = header(record, "message-type");
+        if (!ORDER_CONFIRMED.equals(type) && !ORDER_REFUNDED.equals(type)) {
             return;
         }
         String messageId = header(record, "message-id");
         if (messageId == null || messageId.isBlank()) {
-            throw new MalformedEventException("order.confirmed without a message-id header");
+            throw new MalformedEventException(type + " without a message-id header");
+        }
+        if (ORDER_REFUNDED.equals(type)) {
+            UUID orderId = refundedOrderId(record.value());
+            tx.executeWithoutResult(status -> {
+                if (inbox.firstDelivery(CONSUMER, messageId)) {
+                    refunds.refunded(orderId);
+                }
+            });
+            return;
         }
         OrderConfirmed event = parse(record.value());
         tx.executeWithoutResult(status -> {
@@ -52,6 +72,24 @@ class OrderConfirmedListener {
                 log.info("order {} confirmed: {} shipment(s) created", event.orderId(), created);
             }
         });
+    }
+
+    /** Only the order id is read from {@code order.refunded}. */
+    private UUID refundedOrderId(String value) {
+        if (value == null) {
+            throw new MalformedEventException("order.refunded without a payload");
+        }
+        try {
+            JsonNode id = json.readTree(value).path("orderId");
+            if (!id.isTextual()) {
+                throw new MalformedEventException("order.refunded without an orderId");
+            }
+            return UUID.fromString(id.asText());
+        } catch (JsonProcessingException e) {
+            throw new MalformedEventException("order.refunded is not valid JSON", e);
+        } catch (IllegalArgumentException e) {
+            throw new MalformedEventException("order.refunded has an orderId that is not a UUID", e);
+        }
     }
 
     /**

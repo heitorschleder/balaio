@@ -61,18 +61,19 @@ public class OrderViews {
         boolean open = order.status() == OrderStatus.AWAITING_PAYMENT || order.status() == OrderStatus.PAYMENT_PENDING;
         return new OrderView(order.id(), order.status(), new OrderView.Buyer(order.buyerName(), order.buyerEmail()),
                 orders.shippingAddress(orderId).orElse(null), lines,
-                order.totalMinor(), order.currency(), open ? order.expiresAt() : null, order.declineReason(),
+                order.totalMinor(), order.refundedMinor() > 0 ? order.refundedMinor() : null, order.currency(), open ? order.expiresAt() : null, order.declineReason(),
                 order.cancelReason(), payment, invoices(order, orderLines), order.createdAt());
     }
 
     /**
-     * Null unless invoicing is on and the order is confirmed: then one entry per seller, in the order of the
+     * Null unless invoicing is on and the order is confirmed (or refunded since): then one entry per seller, in the order of the
      * event's packages, PENDING until the invoicing consumer stores its result. An order without a CPF shows
      * what the consumer would store (SKIPPED, NO_TAX_ID) right away: an order confirmed before invoicing was
      * on, or longer ago than Kafka keeps its event, never gets a row, and would otherwise stay PENDING.
      */
     private List<OrderView.Invoice> invoices(Order order, List<OrderRepository.Line> lines) {
-        if (!properties.talao().enabled() || order.status() != OrderStatus.CONFIRMED) {
+        if (!properties.talao().enabled()
+                || (order.status() != OrderStatus.CONFIRMED && order.status() != OrderStatus.REFUNDED)) {
             return null;
         }
         Map<UUID, StoredInvoice> stored = invoices.forOrder(order.id()).stream()

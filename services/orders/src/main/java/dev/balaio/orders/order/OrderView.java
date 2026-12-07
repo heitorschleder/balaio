@@ -14,12 +14,14 @@ public record OrderView(
         ShippingAddress shippingAddress,
         List<Line> lines,
         long totalMinor,
+        /** What Vintém refunded of the payment, in centavos; absent when nothing (ADR 0017). */
+        Long refundedMinor,
         String currency,
         Instant expiresAt,
         String declineReason,
         String cancelReason,
         Payment payment,
-        /** One per seller package; only for a confirmed order while invoicing is on (ADR 0016). */
+        /** One per seller package; only for a confirmed or refunded order while invoicing is on (ADR 0016). */
         List<Invoice> invoices,
         Instant createdAt) {
 
@@ -36,8 +38,9 @@ public record OrderView(
 
     /**
      * A seller's invoice for this order. {@code status} is {@code PENDING} (not issued yet) or one of
-     * {@code AUTHORIZED}, {@code REJECTED}, {@code FAILED}, {@code SKIPPED}. Series, number and access key exist once
-     * Talão numbered it (AUTHORIZED, REJECTED); {@code reason} explains REJECTED, FAILED and SKIPPED.
+     * {@code AUTHORIZED}, {@code REJECTED}, {@code FAILED}, {@code SKIPPED}, {@code CANCELLED},
+     * {@code RETURN_REQUIRED}. Series, number and access key exist once Talão numbered it; {@code reason} explains
+     * REJECTED, FAILED, SKIPPED and RETURN_REQUIRED.
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Invoice(UUID sellerId, String sellerName, String status, Integer series, Long number,

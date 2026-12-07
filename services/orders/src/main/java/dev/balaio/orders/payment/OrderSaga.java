@@ -144,6 +144,7 @@ public class OrderSaga {
                     return;
                 }
                 case CONFIRMED -> throw OrdersException.orderConfirmed(orderId);
+                case REFUNDED -> throw OrdersException.orderRefunded(orderId);
                 default -> { }
             }
             var inFlight = attempts.forOrder(orderId).stream()
@@ -202,7 +203,8 @@ public class OrderSaga {
     }
 
     private static NextAction nextAction(AttemptStatus status, Order order, UUID attemptId) {
-        boolean paidByAnother = order.status() == OrderStatus.CONFIRMED && !attemptId.equals(order.currentAttemptId());
+        boolean paidByAnother = (order.status() == OrderStatus.CONFIRMED || order.status() == OrderStatus.REFUNDED)
+                && !attemptId.equals(order.currentAttemptId());
         return switch (status) {
             case AUTHORIZED -> order.status() == OrderStatus.CANCELLED || paidByAnother ? NextAction.VOID : NextAction.CAPTURE;
             case SUCCEEDED -> order.status() == OrderStatus.CANCELLED || paidByAnother ? NextAction.REFUND : NextAction.NONE;

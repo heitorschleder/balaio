@@ -159,4 +159,42 @@ class OrderSagaTest extends IntegrationTestBase {
         assertThatThrownBy(() -> saga.cancel(orderId, CancelReason.BUYER_CANCELLED))
                 .isInstanceOf(OrdersException.class).hasMessageContaining("already paid");
     }
+
+    private Payment refunded(long refunded) {
+        Instant now = Instant.now();
+        return new Payment(paymentId, PaymentMethod.CARD, refunded >= 9180 ? PaymentStatus.REFUNDED
+                : PaymentStatus.PARTIALLY_REFUNDED, UUID.randomUUID(), 9180, "BRL", 9180, refunded, "Balaio order", null,
+                null, new CardSummary("1111"), null, now, now);
+    }
+
+    @Test
+    void cannotCancelRefundedOrder() {
+        saga.apply(attemptId, card(PaymentStatus.CAPTURED, 9180, null));
+        saga.apply(attemptId, refunded(9180));
+        assertThatThrownBy(() -> saga.cancel(orderId, CancelReason.BUYER_CANCELLED))
+                .isInstanceOf(OrdersException.class).hasMessageContaining("refunded");
+        assertThat(orders.find(orderId).orElseThrow().status()).isEqualTo(OrderStatus.REFUNDED);
+    }
+
+    @Test
+    void partialRefundKeepsTheSaleAndTheStock() {
+        saga.apply(attemptId, card(PaymentStatus.CAPTURED, 9180, null));
+        assertThat(saga.apply(attemptId, refunded(1000))).isEqualTo(NextAction.NONE);
+        assertThat(attempts.find(attemptId).orElseThrow().status()).isEqualTo(AttemptStatus.SUCCEEDED);
+        assertThat(orders.find(orderId).orElseThrow().status()).isEqualTo(OrderStatus.CONFIRMED);
+        assertThat(reservationStatus()).isEqualTo("COMMITTED");
+    }
+
+    @Test
+    void anotherPaymentLandingOnARefundedOrderIsRefunded() {
+        saga.apply(attemptId, card(PaymentStatus.CAPTURED, 9180, null));
+        saga.apply(attemptId, refunded(9180));
+        UUID late = UUID.randomUUID();
+        attempts.insert(late, orderId, "key-2", PaymentMethod.CARD, 9180, null);
+        Instant now = Instant.now();
+        var lateCapture = new Payment(UUID.randomUUID(), PaymentMethod.CARD, PaymentStatus.CAPTURED, UUID.randomUUID(),
+                9180, "BRL", 9180, 0, "Balaio order", null, null, new CardSummary("1111"), null, now, now);
+        assertThat(saga.apply(late, lateCapture)).isEqualTo(NextAction.REFUND);
+        assertThat(orders.find(orderId).orElseThrow().status()).isEqualTo(OrderStatus.REFUNDED);
+    }
 }

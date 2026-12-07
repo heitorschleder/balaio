@@ -149,4 +149,35 @@ class RefundTest extends IntegrationTestBase {
         assertThat(refundCheckAt(orderId)).isNull();
         assertThat(getOrder(orderId).get("status").asText()).isEqualTo("CONFIRMED");
     }
+
+    @Test
+    void orderViewShowsRefundedAmount() {
+        UUID orderId = order(5000, 1);
+        Payment paid = paidPix(orderId);
+        assertThat(getOrder(orderId).has("refundedMinor")).isFalse();
+
+        sendWebhook(WebhookEvent.PAYMENT_REFUNDED, VINTEM.refundExternally(paid.id(), 1200));
+        JsonNode partly = getOrder(orderId);
+        assertThat(partly.get("status").asText()).isEqualTo("CONFIRMED");
+        assertThat(partly.get("refundedMinor").asLong()).isEqualTo(1200);
+
+        sendWebhook(WebhookEvent.PAYMENT_REFUNDED, VINTEM.refundExternally(paid.id(), 3800));
+        JsonNode refunded = getOrder(orderId);
+        assertThat(refunded.get("status").asText()).isEqualTo("REFUNDED");
+        assertThat(refunded.get("refundedMinor").asLong()).isEqualTo(5000);
+        assertThat(refunded.get("payment").get("status").asText()).isEqualTo("REFUNDED");
+    }
+
+    @Test
+    void refundedOrderCannotBePaidAgain() {
+        UUID orderId = order(2000, 1);
+        Payment paid = paidPix(orderId);
+        sendWebhook(WebhookEvent.PAYMENT_REFUNDED, VINTEM.refundExternally(paid.id(), 2000));
+
+        var response = pay(orderId, "k2", pix());
+
+        assertThat(response.getStatusCode().value()).isEqualTo(409);
+        assertThat(response.getBody().get("type").asText()).endsWith("/order-refunded");
+        assertThat(VINTEM.createdPayments()).isEqualTo(1);
+    }
 }

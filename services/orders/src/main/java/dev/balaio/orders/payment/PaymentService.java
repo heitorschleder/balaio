@@ -151,6 +151,7 @@ public class PaymentService {
         switch (order.status()) {
             case PAYMENT_PENDING -> throw OrdersException.paymentInProgress();
             case CONFIRMED -> throw OrdersException.orderConfirmed(order.id());
+            case REFUNDED -> throw OrdersException.orderRefunded(order.id());
             case CANCELLED -> throw cancelled(order);
             case AWAITING_PAYMENT -> { }
         }
@@ -253,9 +254,11 @@ public class PaymentService {
             case DECLINED -> throw OrdersException.paymentDeclined(attempt.declineReason());
             case FAILED -> throw OrdersException.paymentRejected(attempt.declineReason());
             case SUBMITTED, AUTHORIZED, PIX_PENDING -> new PayResult(order, 202);
-            case VOIDED, EXPIRED, REFUNDED -> throw order.status() == OrderStatus.CONFIRMED
-                    ? OrdersException.orderConfirmed(order.id())
-                    : OrdersException.paymentClosed(attempt.status().name());
+            case VOIDED, EXPIRED, REFUNDED -> throw switch (order.status()) {
+                case CONFIRMED -> OrdersException.orderConfirmed(order.id());
+                case REFUNDED -> OrdersException.orderRefunded(order.id());
+                default -> OrdersException.paymentClosed(attempt.status().name());
+            };
         };
     }
 

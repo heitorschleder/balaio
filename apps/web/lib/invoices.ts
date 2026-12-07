@@ -17,6 +17,7 @@ const SKIP_REASONS: Record<string, string> = {
   NO_TAX_ID: "No CPF was given at checkout, so no invoice was issued.",
   SELLER_NOT_SET_UP: "This seller does not issue invoices through Balaio yet.",
   NO_NCM: "A product has no tax classification yet.",
+  ORDER_REFUNDED: "The order was refunded before the invoice was issued.",
 };
 
 /** The 44-digit access key in groups of 4, the way a DANFE prints it. */

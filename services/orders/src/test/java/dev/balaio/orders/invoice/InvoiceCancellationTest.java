@@ -142,4 +142,20 @@ class InvoiceCancellationTest extends InvoicingTestBase {
         assertThat(view.get("status").asText()).isEqualTo("REFUNDED");
         assertThat(view.get("invoices").get(0).get("status").asText()).isEqualTo("CANCELLED");
     }
+
+    @Test
+    void orderRefundedBeforeItsInvoicesWereIssuedGetsNoInvoice() {
+        UUID a = seller("PR");
+        UUID order = placeOrder(CPF, "PR", new Item(a, "cafe", 4590, 1));
+        jdbc.sql("UPDATE customer_order SET status = 'REFUNDED' WHERE id = :id").param("id", order).update();
+        int created = TALAO.creations();
+
+        issuer.issueFor(order); // order.confirmed read after the refund was already recorded
+
+        StoredInvoice stored = invoice(order, a);
+        assertThat(stored.status()).isEqualTo(InvoiceStatus.SKIPPED);
+        assertThat(stored.reason()).isEqualTo("ORDER_REFUNDED");
+        assertThat(TALAO.creations()).isEqualTo(created);
+        assertThat(getOrder(order).get("invoices").get(0).get("status").asText()).isEqualTo("SKIPPED");
+    }
 }

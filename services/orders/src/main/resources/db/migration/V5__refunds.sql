@@ -13,7 +13,7 @@ ALTER TABLE customer_order ADD COLUMN refund_check_at TIMESTAMPTZ;
 CREATE INDEX customer_order_refund_check_idx ON customer_order (refund_check_at) WHERE refund_check_at IS NOT NULL;
 UPDATE customer_order o SET refund_check_at = now()
 FROM payment_attempt a
-WHERE a.id = o.current_attempt_id AND o.status = 'CONFIRMED' AND a.status = 'SUCCEEDED'
+WHERE a.id = o.current_attempt_id AND o.status = 'CONFIRMED' AND a.status IN ('SUCCEEDED', 'REFUNDED')
   AND a.created_at > now() - interval '30 days';
 
 -- Invoices of a refunded order: cancelled in Talão, or past Talão's 24-hour window and needing a return invoice.

@@ -29,6 +29,8 @@ class InvoiceIssuer {
     static final String NO_TAX_ID = "NO_TAX_ID";
     static final String SELLER_NOT_SET_UP = "SELLER_NOT_SET_UP";
     static final String NO_NCM = "NO_NCM";
+    /** The refund was recorded before {@code order.confirmed} was read: there is no sale left to invoice. */
+    static final String ORDER_REFUNDED = "ORDER_REFUNDED";
 
     /**
      * Talão (like the NF-e) takes at most 60 characters for the recipient's name and an item's SKU; the
@@ -55,14 +57,17 @@ class InvoiceIssuer {
      */
     void issueFor(UUID orderId) {
         Order order = orders.find(orderId).orElse(null);
-        if (order == null || order.status() != OrderStatus.CONFIRMED) {
+        if (order == null || (order.status() != OrderStatus.CONFIRMED && order.status() != OrderStatus.REFUNDED)) {
             log.warn("order {} is not a confirmed order here; no invoice", orderId);
             return;
         }
+        boolean refunded = order.status() == OrderStatus.REFUNDED;
         for (List<OrderRepository.Line> lines : packages(orderId)) {
             UUID sellerId = lines.getFirst().sellerId();
             if (!invoices.exists(orderId, sellerId)) {
-                StoredInvoice invoice = issue(order, sellerId, lines);
+                StoredInvoice invoice = refunded
+                        ? skipped(orderId, sellerId, ORDER_REFUNDED)
+                        : issue(order, sellerId, lines);
                 invoices.insert(invoice);
                 log.info("order {} seller {}: invoice {} {}", orderId, sellerId, invoice.status(),
                         invoice.reason() == null ? "" : invoice.reason());

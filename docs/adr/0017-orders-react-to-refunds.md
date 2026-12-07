@@ -76,7 +76,9 @@ Talão's explanation: past its 24-hour window (`422 cancellation-window-closed`)
 refusal. The seller then owes a return invoice (nota de devolução), which Balaio does not issue. A
 `409 invoice-not-cancellable` for an invoice Talão already shows as `CANCELLED` (cancelled by hand,
 or by us before a crash) is recorded as `CANCELLED`. Talão down is retried every 2 s, like issuing.
-Only `AUTHORIZED` rows are touched, so a redelivery calls Talão for nothing.
+Only `AUTHORIZED` rows are touched, so a redelivery calls Talão for nothing. If the refund is recorded
+before `order.confirmed` is read (invoicing lagging, or Talão down), no invoice is issued: each seller
+gets a `SKIPPED` row with reason `ORDER_REFUNDED`.
 
 **What people see.** `GET /orders/{id}` and `GET /seller/orders` carry `refundedMinor`. The order
 page shows the refunded amount under the total, a notice on a full refund, cancelled packages, a

@@ -180,4 +180,26 @@ class RefundTest extends IntegrationTestBase {
         assertThat(response.getBody().get("type").asText()).endsWith("/order-refunded");
         assertThat(VINTEM.createdPayments()).isEqualTo(1);
     }
+
+    @Test
+    void migrationSchedulesOrdersWhoseRefundArrivedBeforeThisChange() throws Exception {
+        UUID orderId = order(4000, 1);
+        Payment paid = paidPix(orderId);
+        VINTEM.refundExternally(paid.id(), 4000);
+        // As the code before V5 left it: the webhook moved the attempt to REFUNDED, the order stayed CONFIRMED.
+        jdbc.sql("UPDATE payment_attempt SET status = 'REFUNDED' WHERE order_id = :o").param("o", orderId).update();
+        jdbc.sql("UPDATE customer_order SET refund_check_at = NULL WHERE id = :o").param("o", orderId).update();
+
+        String migration = new String(getClass().getResourceAsStream("/db/migration/V5__refunds.sql").readAllBytes(),
+                java.nio.charset.StandardCharsets.UTF_8);
+        int start = migration.indexOf("UPDATE customer_order o SET refund_check_at");
+        jdbc.sql(migration.substring(start, migration.indexOf(';', start))).update();
+        assertThat(jdbc.sql("SELECT refund_check_at FROM customer_order WHERE id = :o").param("o", orderId)
+                .query(java.time.OffsetDateTime.class).optional()).isPresent();
+        makeRefundCheckDue(orderId);
+        reconciler.runOnce();
+
+        assertThat(getOrder(orderId).get("status").asText()).isEqualTo("REFUNDED");
+        assertThat(refundedEvents(orderId)).hasSize(1);
+    }
 }

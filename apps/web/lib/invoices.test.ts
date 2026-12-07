@@ -56,6 +56,9 @@ describe("invoiceNote", () => {
       "This seller does not issue invoices through Balaio yet.",
     );
     expect(invoiceNote(invoice({ status: "SKIPPED", reason: "NO_NCM" }))).toBe("A product has no tax classification yet.");
+    expect(invoiceNote(invoice({ status: "SKIPPED", reason: "ORDER_REFUNDED" }))).toBe(
+      "The order was refunded before the invoice was issued.",
+    );
     expect(invoiceNote(invoice({ status: "SKIPPED", reason: "SOMETHING_NEW" }))).toBe("No invoice was issued.");
   });
 });

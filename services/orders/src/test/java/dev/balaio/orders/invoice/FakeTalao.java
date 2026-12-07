@@ -10,6 +10,7 @@ import java.net.InetSocketAddress;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Executors;
@@ -25,6 +26,8 @@ import java.util.regex.Pattern;
 final class FakeTalao {
 
     private static final Pattern XML_PATH = Pattern.compile("^/invoices/([0-9a-f-]{36})/xml$");
+    private static final Pattern INVOICE_PATH = Pattern.compile("^/invoices/([0-9a-f-]{36})$");
+    private static final Pattern CANCEL_PATH = Pattern.compile("^/invoices/([0-9a-f-]{36})/cancellation$");
 
     /** An invoice as stored, with the request that created it. */
     record Invoice(UUID id, UUID issuerId, String key, JsonNode request, ObjectNode view) {}
@@ -45,6 +48,8 @@ final class FakeTalao {
     private boolean notTalao;
     private Refusal nextRefusal;
     private Rejection nextRejection;
+    private final java.util.Set<UUID> windowClosed = new java.util.HashSet<>();
+    private final List<String> cancellations = new java.util.ArrayList<>();
 
     FakeTalao() {
         try {
@@ -138,6 +143,16 @@ final class FakeTalao {
         return invoices.get(id);
     }
 
+    /** More than 24 hours passed since the invoice was authorized: Talão refuses to cancel it. */
+    synchronized void closeWindow(UUID invoiceId) {
+        windowClosed.add(invoiceId);
+    }
+
+    /** {@code POST /invoices/{id}/cancellation} requests received, as {@code "<id>:<reason>"}. */
+    synchronized List<String> cancellations() {
+        return List.copyOf(cancellations);
+    }
+
     synchronized void reset() {
         down = false;
         notTalao = false;
@@ -159,12 +174,23 @@ final class FakeTalao {
                 String method = exchange.getRequestMethod();
                 String path = exchange.getRequestURI().getPath();
                 Matcher xml = XML_PATH.matcher(path);
+                Matcher one = INVOICE_PATH.matcher(path);
+                Matcher cancel = CANCEL_PATH.matcher(path);
                 if (method.equals("POST") && path.equals("/issuers")) {
                     createIssuer(exchange);
                 } else if (method.equals("GET") && path.equals("/issuers")) {
                     findIssuer(exchange);
                 } else if (method.equals("POST") && path.equals("/invoices")) {
                     issue(exchange);
+                } else if (method.equals("POST") && cancel.matches()) {
+                    cancelInvoice(exchange, UUID.fromString(cancel.group(1)));
+                } else if (method.equals("GET") && one.matches()) {
+                    Invoice invoice = invoices.get(UUID.fromString(one.group(1)));
+                    if (invoice == null) {
+                        problem(exchange, 404, "invoice-not-found", "no invoice " + one.group(1));
+                    } else {
+                        send(exchange, 200, "application/json", json.writeValueAsString(invoice.view()));
+                    }
                 } else if (method.equals("GET") && xml.matches()) {
                     Invoice invoice = invoices.get(UUID.fromString(xml.group(1)));
                     if (invoice == null) {
@@ -177,6 +203,25 @@ final class FakeTalao {
                     problem(exchange, 404, "not-found", method + " " + path);
                 }
             }
+        }
+    }
+
+    private void cancelInvoice(HttpExchange exchange, UUID id) throws IOException {
+        String reason = json.readTree(exchange.getRequestBody()).path("reason").asText("");
+        cancellations.add(id + ":" + reason);
+        Invoice invoice = invoices.get(id);
+        if (invoice == null) {
+            problem(exchange, 404, "invoice-not-found", "no invoice " + id);
+        } else if (!"AUTHORIZED".equals(invoice.view().get("status").asText())) {
+            problem(exchange, 409, "invoice-not-cancellable", "invoice " + id + " is " + invoice.view().get("status").asText());
+        } else if (reason.strip().length() < 15 || reason.strip().length() > 255) {
+            problem(exchange, 422, "validation", "reason must be 15 to 255 characters, got " + reason.strip().length());
+        } else if (windowClosed.contains(id)) {
+            problem(exchange, 422, "cancellation-window-closed", "invoice " + id
+                    + " was authorized more than 24 hours ago and can no longer be cancelled");
+        } else {
+            invoice.view().put("status", "CANCELLED");
+            send(exchange, 200, "application/json", json.writeValueAsString(invoice.view()));
         }
     }
 

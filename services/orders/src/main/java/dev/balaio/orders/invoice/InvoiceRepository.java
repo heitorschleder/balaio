@@ -57,4 +57,14 @@ public class InvoiceRepository {
         return jdbc.sql("SELECT " + COLUMNS + " FROM order_invoice WHERE order_id = :order AND seller_id = :seller")
                 .param("order", orderId).param("seller", sellerId).query(StoredInvoice.class).optional();
     }
+
+    /** Records how an AUTHORIZED invoice ended after a refund; a row that is no longer AUTHORIZED is left as it is. */
+    void settleCancellation(UUID orderId, UUID sellerId, InvoiceStatus status, String reason) {
+        jdbc.sql("""
+                        UPDATE order_invoice SET status = :status, reason = :reason
+                        WHERE order_id = :order AND seller_id = :seller AND status = 'AUTHORIZED'
+                        """)
+                .param("order", orderId).param("seller", sellerId).param("status", status.name()).param("reason", reason)
+                .update();
+    }
 }

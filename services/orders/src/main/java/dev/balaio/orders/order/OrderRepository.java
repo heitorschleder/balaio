@@ -15,7 +15,7 @@ public class OrderRepository {
 
     private static final String COLUMNS = """
             id, cart_id, status, buyer_name, buyer_email, buyer_tax_id, total_minor, currency, current_attempt_id,
-            decline_reason, cancel_reason, expires_at, created_at""";
+            decline_reason, cancel_reason, expires_at, created_at, refunded_minor""";
 
     private final JdbcClient jdbc;
 
@@ -124,5 +124,46 @@ public class OrderRepository {
                         ORDER BY expires_at LIMIT :limit
                         """)
                 .param("limit", limit).query(UUID.class).list();
+    }
+
+    /**
+     * Records what Vintém has refunded so far; a full refund also makes the order REFUNDED. Never lowers the
+     * amount, so an older observation arriving late changes nothing. Returns true when the amount grew.
+     */
+    public boolean recordRefund(UUID id, long refundedMinor, boolean full) {
+        return jdbc.sql("""
+                        UPDATE customer_order SET refunded_minor = :refunded,
+                            status = CASE WHEN :full THEN 'REFUNDED' ELSE status END, updated_at = now()
+                        WHERE id = :id AND refunded_minor < :refunded
+                        """)
+                .param("id", id).param("refunded", refundedMinor).param("full", full).update() == 1;
+    }
+
+    /** When the reconciler next reads the order's payment for refunds; null stops watching it. */
+    public void scheduleRefundCheck(UUID id, java.time.Duration in) {
+        jdbc.sql("""
+                        UPDATE customer_order SET refund_check_at = CASE WHEN CAST(:ms AS BIGINT) IS NULL THEN NULL
+                            ELSE now() + :ms * interval '1 millisecond' END
+                        WHERE id = :id
+                        """)
+                .param("id", id).param("ms", in == null ? null : in.toMillis(), java.sql.Types.BIGINT).update();
+    }
+
+    /**
+     * Leases up to {@code limit} confirmed orders whose refund check is due and returns their current attempt
+     * ids: the check moves {@code lease} ahead, so another pass or instance leaves them alone meanwhile.
+     */
+    public List<UUID> claimRefundChecks(int limit, java.time.Duration lease) {
+        return jdbc.sql("""
+                        UPDATE customer_order SET refund_check_at = now() + :lease * interval '1 second'
+                        WHERE id IN (
+                            SELECT id FROM customer_order
+                            WHERE refund_check_at <= now()
+                            ORDER BY refund_check_at
+                            LIMIT :limit
+                            FOR UPDATE SKIP LOCKED)
+                        RETURNING current_attempt_id
+                        """)
+                .param("lease", lease.toSeconds()).param("limit", limit).query(UUID.class).list();
     }
 }

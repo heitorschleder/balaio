@@ -104,7 +104,7 @@ public class CheckoutService {
         }
         Instant now = clock.instant();
         orders.insert(new Order(orderId, cartId, OrderStatus.AWAITING_PAYMENT, buyer.name(), buyer.email(), buyer.taxId(), total, "BRL",
-                null, null, null, now.plus(properties.checkout().reservationTtl()), now), address, lines);
+                null, null, null, now.plus(properties.checkout().reservationTtl()), now, 0), address, lines);
         for (var line : lines) {
             stock.reserve(orderId, line.productId(), line.quantity());
         }

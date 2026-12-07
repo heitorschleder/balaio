@@ -117,6 +117,10 @@ export function ShipmentScreen() {
 
       {notice && <Notice tone="warning">{mineStill ? notice : NOT_YOURS}</Notice>}
       {!notice && !mineStill && <Notice tone="warning">{NOT_YOURS}</Notice>}
+      {shipment.status === 'CANCELLED' && <Notice tone="warning">Order refunded. Do not pick this package up.</Notice>}
+      {shipment.returnToSeller && (
+        <Notice tone="warning">{`Order refunded. Bring this package back to ${shipment.sellerName}.`}</Notice>
+      )}
 
       {mineStill && steps.length > 0 && (
         <View style={styles.card}>
@@ -212,7 +216,10 @@ export function ShipmentScreen() {
       {shipment.status === 'DELIVERY_FAILED' && (
         <Notice tone="error">{`Delivery failed: ${failureText(shipment.failureReason)}.`}</Notice>
       )}
-      {(shipment.status === 'DELIVERED' || shipment.status === 'DELIVERY_FAILED' || !mineStill) && (
+      {(shipment.status === 'DELIVERED' ||
+        shipment.status === 'DELIVERY_FAILED' ||
+        shipment.status === 'CANCELLED' ||
+        !mineStill) && (
         <Button label="Back to deliveries" icon={ArrowLeft} variant="secondary" onPress={() => router.replace('/')} />
       )}
     </ScrollView>

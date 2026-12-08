@@ -6,11 +6,6 @@ import io.github.heitorschleder.reliability.idempotency.Idempotency;
 import io.github.heitorschleder.reliability.idempotency.IdempotentResult;
 import io.github.heitorschleder.reliability.idempotency.web.IdempotentResponses;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Max;
-import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Size;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -23,10 +18,6 @@ import org.springframework.web.bind.annotation.RestController;
 /** Operator API for the stock ledger: read a product's stock and adjust it by a number of units (ADR 0007). */
 @RestController
 class StockLedgerController {
-
-    /** @param delta units received (positive) or written off (negative); never zero */
-    record AdjustmentRequest(@NotNull @Min(-100_000) @Max(100_000) Integer delta,
-            @NotBlank @Size(max = 200) String reason) {}
 
     private final StockRepository stock;
     private final CatalogClient catalog;
@@ -51,7 +42,7 @@ class StockLedgerController {
     @PostMapping("/admin/stock/{productId}/adjustments")
     ResponseEntity<String> adjust(@PathVariable UUID productId,
             @RequestHeader(name = "Idempotency-Key", required = false) String key,
-            @Valid @RequestBody AdjustmentRequest request) {
+            @Valid @RequestBody StockAdjustment request) {
         if (request.delta() == 0) {
             throw OrdersException.validation("delta must not be 0");
         }

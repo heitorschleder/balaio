@@ -58,7 +58,7 @@ class StockLedgerController {
         catalog.get(productId).orElseThrow(() -> OrdersException.unknownProduct(productId));
         String fingerprint = idempotency.fingerprint("POST /admin/stock/" + productId + "/adjustments", request);
         var response = idempotency.execute("admin-stock", key, fingerprint, () -> {
-            if (stock.adjust(productId, request.delta(), request.reason().strip()).isEmpty()) {
+            if (stock.adjust(productId, request.delta(), request.reason().strip(), StockActor.OPERATOR).isEmpty()) {
                 throw OrdersException.insufficientStock(stock.available(productId));
             }
             return new IdempotentResult(201, stock.view(productId).orElseThrow());

@@ -261,6 +261,10 @@ merchant key; `VINTEM_BASE_URL` and `VINTEM_API_KEY` change them. The sandbox lo
 catalog: three sample sellers and 41 sample products, all labeled "(sample)", and one sample courier.
 OpenSearch and Kafka are not published to the host.
 
+Every container has a memory limit in `compose.yaml`: OpenSearch runs with a 256 MB heap in 768 MB,
+Kafka with a 256 MB heap in 640 MB, and each Java service sizes its heap from its 512 MB limit
+(`-XX:MaxRAMPercentage=60`). The stack used about 1.9 GB after a round of sample orders.
+
 ### Node version
 
 The web app and the courier app run on Node 22 (22.13 or newer). The root `.nvmrc` says so, so

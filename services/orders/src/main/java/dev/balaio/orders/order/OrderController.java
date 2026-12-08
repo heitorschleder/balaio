@@ -1,5 +1,7 @@
 package dev.balaio.orders.order;
 
+import dev.balaio.orders.buyer.BuyerAccount;
+import dev.balaio.orders.buyer.BuyerService;
 import dev.balaio.orders.error.OrdersException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
@@ -9,11 +11,13 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.net.URI;
 import java.util.UUID;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -61,17 +65,31 @@ public class OrderController {
 
     private final CheckoutService checkout;
     private final OrderViews views;
+    private final BuyerService buyers;
 
-    public OrderController(CheckoutService checkout, OrderViews views) {
+    public OrderController(CheckoutService checkout, OrderViews views, BuyerService buyers) {
         this.checkout = checkout;
         this.views = views;
+        this.buyers = buyers;
     }
 
     /** 201 with a new order, or 200 with the order this cart already became (a repeated click). */
     @PostMapping("/carts/{id}/checkout")
-    ResponseEntity<OrderView> checkout(@PathVariable UUID id, @Valid @RequestBody CheckoutRequest request) {
+    ResponseEntity<OrderView> checkout(@PathVariable UUID id, @Valid @RequestBody CheckoutRequest request,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
         String buyerName = request.buyer().name().strip();
-        var buyer = new CheckoutService.Buyer(buyerName, request.buyer().email().strip(), request.buyer().normalizedTaxId());
+        String email = request.buyer().email().strip();
+        UUID accountId = null;
+        if (authorization != null) {
+            // A buyer who sent a session must not silently become a guest when it has ended (ADR 0019).
+            BuyerAccount account = BuyerService.bearer(authorization)
+                    .flatMap(buyers::resolve)
+                    .flatMap(current -> buyers.account(current.buyerId()))
+                    .orElseThrow(() -> OrdersException.unauthenticated("sign in again: the buyer session is missing or ended"));
+            accountId = account.id();
+            email = account.email();
+        }
+        var buyer = new CheckoutService.Buyer(buyerName, email, request.buyer().normalizedTaxId(), accountId);
         var result = checkout.checkout(id, buyer, request.shippingAddress().normalize(buyerName));
         OrderView order = views.get(result.orderId());
         return result.created()

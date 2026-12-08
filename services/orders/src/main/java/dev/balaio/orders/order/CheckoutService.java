@@ -25,8 +25,11 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class CheckoutService {
 
-    /** @param taxId the CPF as 11 digits, or null when the buyer gave none */
-    public record Buyer(String name, String email, String taxId) {}
+    /**
+     * @param taxId     the CPF as 11 digits, or null when the buyer gave none
+     * @param accountId the signed-in buyer's account, or null for a guest checkout (ADR 0019)
+     */
+    public record Buyer(String name, String email, String taxId, UUID accountId) {}
 
     /** @param created false when the cart had been checked out before and this is that order */
     public record Result(UUID orderId, boolean created) {}
@@ -104,7 +107,7 @@ public class CheckoutService {
         }
         Instant now = clock.instant();
         orders.insert(new Order(orderId, cartId, OrderStatus.AWAITING_PAYMENT, buyer.name(), buyer.email(), buyer.taxId(), total, "BRL",
-                null, null, null, now.plus(properties.checkout().reservationTtl()), now, 0), address, lines);
+                null, null, null, now.plus(properties.checkout().reservationTtl()), now, 0), address, lines, buyer.accountId());
         for (var line : lines) {
             stock.reserve(orderId, line.productId(), line.quantity());
         }

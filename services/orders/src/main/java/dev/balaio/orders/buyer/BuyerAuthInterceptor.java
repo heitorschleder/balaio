@@ -3,7 +3,6 @@ package dev.balaio.orders.buyer;
 import dev.balaio.orders.error.OrdersException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.util.Optional;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
@@ -20,14 +19,10 @@ class BuyerAuthInterceptor implements HandlerInterceptor {
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
-        CurrentBuyer buyer = bearer(request.getHeader(HttpHeaders.AUTHORIZATION))
+        CurrentBuyer buyer = BuyerService.bearer(request.getHeader(HttpHeaders.AUTHORIZATION))
                 .flatMap(buyers::resolve)
                 .orElseThrow(() -> OrdersException.unauthenticated("sign in again: the buyer session is missing or ended"));
         request.setAttribute(CurrentBuyer.ATTRIBUTE, buyer);
         return true;
-    }
-
-    static Optional<String> bearer(String header) {
-        return Optional.ofNullable(header).filter(h -> h.startsWith("Bearer ")).map(h -> h.substring(7).trim());
     }
 }

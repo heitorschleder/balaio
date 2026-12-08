@@ -8,6 +8,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.net.URI;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -15,6 +16,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Buyer accounts: sign-up, sign-in, sign-out and the profile (ADR 0019). */
@@ -31,14 +33,19 @@ class BuyerController {
 
     record SignInRequest(@NotBlank @Size(max = 254) String email, @NotNull @Size(max = 128) String password) {}
 
-    record BuyerProfile(UUID id, String name, String email) {}
+    /** @param checkoutDefaults null until the buyer's first order */
+    record BuyerProfile(UUID id, String name, String email, BuyerOrders.CheckoutDefaults checkoutDefaults) {}
 
     record SessionView(String token, String supportPass, Instant expiresAt, BuyerProfile buyer) {}
 
-    private final BuyerService buyers;
+    static final int MAX_ORDERS_PAGE = 50;
 
-    BuyerController(BuyerService buyers) {
+    private final BuyerService buyers;
+    private final BuyerOrders orders;
+
+    BuyerController(BuyerService buyers, BuyerOrders orders) {
         this.buyers = buyers;
+        this.orders = orders;
     }
 
     @PostMapping("/buyers")
@@ -61,11 +68,23 @@ class BuyerController {
     BuyerProfile me(@RequestAttribute(CurrentBuyer.ATTRIBUTE) CurrentBuyer buyer) {
         var account = buyers.account(buyer.buyerId())
                 .orElseThrow(() -> OrdersException.unauthenticated("sign in again: the account no longer exists"));
-        return profile(account);
+        return new BuyerProfile(account.id(), account.name(), account.email(),
+                orders.checkoutDefaults(account.id()).orElse(null));
     }
 
-    private static BuyerProfile profile(BuyerRepository.Account account) {
-        return new BuyerProfile(account.id(), account.name(), account.email());
+    /** The buyer's orders, newest first. */
+    @GetMapping("/buyers/me/orders")
+    List<BuyerOrders.Summary> myOrders(@RequestAttribute(CurrentBuyer.ATTRIBUTE) CurrentBuyer buyer,
+            @RequestParam(defaultValue = "20") int limit) {
+        if (limit < 1 || limit > MAX_ORDERS_PAGE) {
+            throw OrdersException.badRequest("limit must be between 1 and " + MAX_ORDERS_PAGE);
+        }
+        return orders.list(buyer.buyerId(), limit);
+    }
+
+    /** Right after sign-up or sign-in: the checkout defaults are not looked up. */
+    private static BuyerProfile profile(BuyerAccount account) {
+        return new BuyerProfile(account.id(), account.name(), account.email(), null);
     }
 
     private static ResponseEntity<SessionView> created(BuyerService.Session session) {

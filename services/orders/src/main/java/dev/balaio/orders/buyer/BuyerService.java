@@ -17,7 +17,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class BuyerService {
 
-    public record Session(String token, String supportPass, Instant expiresAt, BuyerRepository.Account account) {}
+    public record Session(String token, String supportPass, Instant expiresAt, BuyerAccount account) {}
 
     private sealed interface Outcome {
         record SignedIn(Session session) implements Outcome {}
@@ -49,7 +49,7 @@ public class BuyerService {
     }
 
     public Session signUp(String name, String email, String password) {
-        var account = new BuyerRepository.Account(UUID.randomUUID(), BuyerTokens.normalizeEmail(email), name.strip());
+        var account = new BuyerAccount(UUID.randomUUID(), BuyerTokens.normalizeEmail(email), name.strip());
         String hash = passwords.encode(password);
         return tx.execute(status -> {
             if (!buyers.insert(account, hash)) {
@@ -73,6 +73,11 @@ public class BuyerService {
         };
     }
 
+    /** The token of an {@code Authorization: Bearer ...} header. */
+    public static Optional<String> bearer(String header) {
+        return Optional.ofNullable(header).filter(h -> h.startsWith("Bearer ")).map(h -> h.substring(7).trim());
+    }
+
     public void signOut(UUID sessionId) {
         sessions.delete(sessionId);
     }
@@ -93,7 +98,7 @@ public class BuyerService {
         return sessions.bySupportPass(BuyerTokens.hash(supportPass), clock.instant());
     }
 
-    public Optional<BuyerRepository.Account> account(UUID buyerId) {
+    public Optional<BuyerAccount> account(UUID buyerId) {
         return buyers.find(buyerId);
     }
 
@@ -114,7 +119,7 @@ public class BuyerService {
         return new Outcome.SignedIn(open(credentials.account()));
     }
 
-    private Session open(BuyerRepository.Account account) {
+    private Session open(BuyerAccount account) {
         String token = BuyerTokens.session();
         String pass = BuyerTokens.pass();
         Instant expiresAt = clock.instant().plus(properties.sessionTtl());

@@ -558,6 +558,16 @@ pedido confirmado da página, o servidor do Next chama `GET /orders/{id}/shipmen
 pelo `sellerId`. Se as entregas caírem, a lista continua na tela com um aviso. O custo da escolha:
 uma chave revogada ainda lê pedidos até o cache expirar.
 
+**Estoque do vendedor.** A página Estoque (ADR 0018) chama `/seller/stock` no serviço de pedidos. O
+estoque mora em pedidos, mas quem sabe de quem é cada produto é o catálogo. Pedidos guarda a chave do
+vendedor só durante a requisição e pergunta ao catálogo com ela: `GET /seller/products` para a lista e
+`GET /seller/products/{id}` antes de ler ou ajustar um produto. Produto de outro vendedor dá 404 no
+catálogo e 404 aqui, antes de mexer no estoque. Rascunhos contam, então dá para estocar antes de pôr à
+venda. O ajuste usa o mesmo `UPDATE` condicional do operador: baixa maior que o disponível dá 409
+`insufficient-stock`, e unidades reservadas por pedidos não pagos nunca saem. A chave de idempotência é
+obrigatória e vale por vendedor (`seller-stock:<id>`). A coluna `actor` no razão de estoque diz se a
+mudança foi do vendedor ou do operador. "Em mãos" é disponível mais reservado.
+
 **Edição concorrente no painel.** A página de edição guarda a versão do produto num campo escondido
 e salva com `If-Match: "<versão>"`. Se outra aba salvou antes, o catálogo responde 412, nada é
 sobrescrito e a tela mostra "mudou desde que você abriu", com um link para recarregar.

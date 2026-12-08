@@ -37,14 +37,17 @@ class SellerAuthInterceptor implements HandlerInterceptor {
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
-        CatalogSeller seller = Optional.ofNullable(request.getHeader(HttpHeaders.AUTHORIZATION))
+        String key = Optional.ofNullable(request.getHeader(HttpHeaders.AUTHORIZATION))
                 .filter(header -> header.startsWith(BEARER))
                 .map(header -> header.substring(BEARER.length()).trim())
                 .filter(SellerKeys::looksValid)
+                .orElse(null);
+        CatalogSeller seller = Optional.ofNullable(key)
                 .flatMap(this::resolve)
                 .orElseThrow(() -> OrdersException.unauthenticated(
                         "send your seller API key as 'Authorization: Bearer bk_test_...'"));
         request.setAttribute(CurrentSeller.ATTRIBUTE, seller);
+        request.setAttribute(CurrentSeller.API_KEY, key);
         return true;
     }
 

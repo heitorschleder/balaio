@@ -69,6 +69,18 @@ class BuyerAccountTest extends IntegrationTestBase {
     }
 
     @Test
+    void passwordOverBcryptsSeventyTwoBytesIsRefusedNot500() {
+        var ascii = signUp(api(), "Ana", newEmail(), "x".repeat(73));
+        var multibyte = signUp(api(), "Ana", newEmail(), "é".repeat(40)); // 80 bytes in UTF-8
+
+        for (var response : java.util.List.of(ascii, multibyte)) {
+            assertThat(response.getStatusCode().value()).isEqualTo(422);
+            assertThat(response.getBody().get("detail").asText()).contains("72 bytes");
+        }
+        assertThat(signUp(api(), "Ana", newEmail(), "x".repeat(72)).getStatusCode().value()).isEqualTo(201);
+    }
+
+    @Test
     void wrongPasswordAndUnknownEmailAreTheSame401() {
         String email = newEmail();
         signUp(api(), "Ana", email, PASSWORD);

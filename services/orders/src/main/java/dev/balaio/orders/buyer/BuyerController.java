@@ -48,8 +48,15 @@ class BuyerController {
         this.orders = orders;
     }
 
+    /** BCrypt reads at most 72 bytes; a longer password would be refused by the encoder (or cut, on sign-in). */
+    static final int MAX_PASSWORD_BYTES = 72;
+
     @PostMapping("/buyers")
     ResponseEntity<SessionView> signUp(@Valid @RequestBody SignUpRequest request) {
+        if (request.password().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES) {
+            throw OrdersException.validation("password must be at most " + MAX_PASSWORD_BYTES
+                    + " bytes in UTF-8 (72 letters without accents, fewer with accents)");
+        }
         return created(buyers.signUp(request.name(), request.email(), request.password()));
     }
 

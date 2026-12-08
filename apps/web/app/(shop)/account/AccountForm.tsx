@@ -55,7 +55,7 @@ export function AccountForm({ mode, next }: { mode: "sign-in" | "sign-up"; next:
         />
         {mode === "sign-up" && (
           <span id="password-hint" className="tr-field__hint">
-            At least {MIN_PASSWORD} characters.
+            {MIN_PASSWORD} to 72 characters.
           </span>
         )}
       </div>

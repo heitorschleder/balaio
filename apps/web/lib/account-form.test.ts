@@ -30,11 +30,11 @@ describe("parseSignUp", () => {
     });
   });
 
-  it("refuses a password over 128 characters", () => {
-    expect(parseSignUp({ name: "Ana", email: "a@b.co", password: "x".repeat(129) })).toEqual({
-      ok: false,
-      error: "Use at most 128 characters for the password.",
-    });
+  it("refuses a password over 72 bytes, the most BCrypt reads", () => {
+    const error = "Use at most 72 bytes for the password: 72 letters without accents, fewer with accents.";
+    expect(parseSignUp({ name: "Ana", email: "a@b.co", password: "x".repeat(73) })).toEqual({ ok: false, error });
+    expect(parseSignUp({ name: "Ana", email: "a@b.co", password: "é".repeat(40) })).toEqual({ ok: false, error });
+    expect(parseSignUp({ name: "Ana", email: "a@b.co", password: "x".repeat(72) }).ok).toBe(true);
   });
 });
 

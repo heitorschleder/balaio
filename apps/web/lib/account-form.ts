@@ -4,7 +4,8 @@ export type Parsed<T> = { ok: true; value: T } | { ok: false; error: string };
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const MIN_PASSWORD = 10;
-const MAX_PASSWORD = 128;
+/** BCrypt reads at most 72 bytes of a password (UTF-8); the orders service refuses longer ones. */
+const MAX_PASSWORD_BYTES = 72;
 
 /** Where a buyer lands after signing in or up when the page did not say. */
 export const DEFAULT_NEXT = "/account/orders";
@@ -25,8 +26,11 @@ export function parseSignUp(input: { name: string; email: string; password: stri
   if (input.password.length < MIN_PASSWORD) {
     return { ok: false, error: `Use at least ${MIN_PASSWORD} characters for the password.` };
   }
-  if (input.password.length > MAX_PASSWORD) {
-    return { ok: false, error: `Use at most ${MAX_PASSWORD} characters for the password.` };
+  if (new TextEncoder().encode(input.password).length > MAX_PASSWORD_BYTES) {
+    return {
+      ok: false,
+      error: `Use at most ${MAX_PASSWORD_BYTES} bytes for the password: 72 letters without accents, fewer with accents.`,
+    };
   }
   return { ok: true, value: { name, email, password: input.password } };
 }

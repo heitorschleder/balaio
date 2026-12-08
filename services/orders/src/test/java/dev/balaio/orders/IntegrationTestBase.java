@@ -19,6 +19,7 @@ import org.testcontainers.kafka.KafkaContainer;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"orders.admin-token=" + IntegrationTestBase.ADMIN_TOKEN,
                 "orders.vintem.api-key=vk_test_OrdersTestKey",
+                "orders.buyers.bcrypt-strength=4",
                 "orders.vintem.webhook-secret=" + IntegrationTestBase.WEBHOOK_SECRET,
                 // Tests drive the reconciler by hand.
                 "orders.reconciler.enabled=false"})

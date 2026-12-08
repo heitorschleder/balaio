@@ -78,11 +78,11 @@ export default async function MyOrdersPage() {
                 <th scope="col" className={styles.wide}>
                   Items
                 </th>
-                <th scope="col" className="tr-num">
+                <th scope="col" className={`tr-num ${styles.wide}`}>
                   Total
                 </th>
                 <th scope="col">Status</th>
-                <th scope="col">
+                <th scope="col" className={styles.wide}>
                   <span className="tr-visually-hidden">Actions</span>
                 </th>
               </tr>
@@ -93,11 +93,16 @@ export default async function MyOrdersPage() {
                 return (
                   <tr key={order.id}>
                     <td>
-                      <span className="nowrap">{formatDateTime(order.createdAt)}</span>
-                      <div className={styles.narrow}>{itemsText(order)}</div>
+                      <Link href={`/orders/${order.id}`} className="nowrap">
+                        {formatDateTime(order.createdAt)}
+                      </Link>
+                      <div className={styles.narrow}>
+                        {itemsText(order)}
+                        <div className={styles.narrowTotal}>{formatMinor(order.totalMinor, order.currency)}</div>
+                      </div>
                     </td>
                     <td className={styles.wide}>{itemsText(order)}</td>
-                    <td className="tr-num">
+                    <td className={`tr-num ${styles.wide}`}>
                       <span className="nowrap">{formatMinor(order.totalMinor, order.currency)}</span>
                       {order.refundedMinor != null && (
                         <div className="tr-muted nowrap">{formatMinor(order.refundedMinor, order.currency)} refunded</div>
@@ -106,7 +111,7 @@ export default async function MyOrdersPage() {
                     <td>
                       <StatusBadge label={status.label} tone={status.tone} icon={status.icon} />
                     </td>
-                    <td>
+                    <td className={styles.wide}>
                       <Link href={`/orders/${order.id}`} aria-label={`Open the order placed ${formatDateTime(order.createdAt)}`}>
                         {order.status === "CONFIRMED" ? "Track" : "Open"}
                       </Link>

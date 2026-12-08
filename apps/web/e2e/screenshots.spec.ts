@@ -142,3 +142,35 @@ test("invoice screens", async ({ page, request }) => {
   await expect(invoice.getByText("Authorized")).toBeVisible({ timeout: 30_000 });
   await capture(page, "17-order-invoice");
 });
+
+test("buyer account screens", async ({ page, request }) => {
+  const seller = await createSeller(request);
+  const product = await createProduct(request, seller, { title: "Moedor manual de café", priceMinor: 18990 });
+
+  await page.goto("/account/sign-in");
+  await capture(page, "40-account-sign-in");
+  await page.goto("/account/sign-up");
+  await page.getByLabel("Full name").fill("Beatriz Ramos");
+  await page.getByLabel("Email").fill(`beatriz-${Date.now()}@example.com`);
+  await page.getByLabel("Password").fill("correct horse battery");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page).toHaveURL(/\/account\/orders$/);
+  await capture(page, "41-my-orders-empty");
+
+  // The first order fills in CPF and address once; the second checkout starts from them.
+  for (const step of ["first", "second"]) {
+    await page.goto(`/products/${product}`);
+    await page.getByRole("button", { name: "Add to cart" }).click();
+    await expect(page.getByText("Added to your cart.")).toBeVisible();
+    await page.goto("/cart");
+    if (step === "second") break;
+    await page.getByLabel("CPF").fill("529.982.247-25");
+    await fillAddress(page);
+    await page.getByRole("button", { name: "Place order" }).click();
+    await expect(page).toHaveURL(/\/orders\/[0-9a-f-]{36}$/);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await capture(page, "42-checkout-prefilled");
+  await page.goto("/account/orders");
+  await capture(page, "43-my-orders");
+});

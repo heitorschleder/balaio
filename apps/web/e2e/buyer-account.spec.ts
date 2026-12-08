@@ -43,7 +43,7 @@ test("a buyer signs up, checks out with their details filled in, finds the order
   const row = page.getByRole("row").filter({ hasText: title });
   await expect(row).toContainText("R$ 89,90");
   await expect(row).toContainText("Awaiting payment");
-  await row.getByRole("link").click();
+  await row.getByRole("link").first().click();
   await expect(page).toHaveURL(new RegExp(`/orders/${orderId}$`));
 
   await page.goto("/account/orders");

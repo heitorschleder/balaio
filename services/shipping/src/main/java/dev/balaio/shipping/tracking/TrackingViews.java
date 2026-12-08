@@ -28,6 +28,7 @@ public class TrackingViews {
         // Only while on the way: once delivered, the last point would be the buyer's door.
         TrackingView.Position position = s.status() == ShipmentStatus.PICKED_UP ? positions.latest(s.id()).orElse(null) : null;
         return new TrackingView(s.trackingCode(), s.status().name(), s.sellerName(),
-                new TrackingView.Destination(s.city(), s.state()), lines, timeline, position, s.updatedAt());
+                new TrackingView.Destination(s.city(), s.state()), lines, timeline, position,
+                s.returnToSeller() ? Boolean.TRUE : null, s.updatedAt());
     }
 }

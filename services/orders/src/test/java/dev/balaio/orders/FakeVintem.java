@@ -200,6 +200,20 @@ public final class FakeVintem {
 
     private record Reply(int status, String body, boolean replayed) {}
 
+    /**
+     * The merchant refunds part or all of a paid payment outside Balaio (Prosa, the dashboard): not counted in
+     * {@link #refunds()}, which lists only the refunds Balaio asked for.
+     */
+    public synchronized Payment refundExternally(UUID id, long amountMinor) {
+        return put(refunded(payments.get(id), amountMinor));
+    }
+
+    private static Payment refunded(Payment p, long amountMinor) {
+        long refunded = p.refundedMinor() + amountMinor;
+        PaymentStatus status = refunded >= p.capturedMinor() ? PaymentStatus.REFUNDED : PaymentStatus.PARTIALLY_REFUNDED;
+        return copy(p, status, p.capturedMinor(), refunded);
+    }
+
     private Reply route(HttpExchange exchange, byte[] body) throws IOException {
         String method = exchange.getRequestMethod();
         String path = exchange.getRequestURI().getPath();
@@ -286,13 +300,13 @@ public final class FakeVintem {
                 return ok(put(copy(p, PaymentStatus.VOIDED, 0, 0)));
             }
             default -> {
-                if (p.status() != PaymentStatus.CAPTURED && p.status() != PaymentStatus.PAID) {
+                if (p.status() != PaymentStatus.CAPTURED && p.status() != PaymentStatus.PAID
+                        && p.status() != PaymentStatus.PARTIALLY_REFUNDED) {
                     return problem(409, "invalid-state", "payment is " + p.status());
                 }
                 long amount = in.path("amountMinor").asLong();
                 refunds.add(id + ":" + amount);
-                PaymentStatus status = amount == p.capturedMinor() ? PaymentStatus.REFUNDED : PaymentStatus.PARTIALLY_REFUNDED;
-                return ok(put(copy(p, status, p.capturedMinor(), amount)));
+                return ok(put(refunded(p, amount)));
             }
         }
     }

@@ -21,6 +21,8 @@ public record SellerOrderView(
         Destination destination,
         List<Line> lines,
         long subtotalMinor,
+        /** Refunded of the whole order's payment (Vintém refunds the order, not a seller's part); absent when nothing. */
+        Long refundedMinor,
         String currency) {
 
     public record Destination(String city, String state) {}

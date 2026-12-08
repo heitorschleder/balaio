@@ -56,13 +56,36 @@ describe("invoiceNote", () => {
       "This seller does not issue invoices through Balaio yet.",
     );
     expect(invoiceNote(invoice({ status: "SKIPPED", reason: "NO_NCM" }))).toBe("A product has no tax classification yet.");
+    expect(invoiceNote(invoice({ status: "SKIPPED", reason: "ORDER_REFUNDED" }))).toBe(
+      "The order was refunded before the invoice was issued.",
+    );
     expect(invoiceNote(invoice({ status: "SKIPPED", reason: "SOMETHING_NEW" }))).toBe("No invoice was issued.");
   });
 });
 
 describe("INVOICE_STATUS", () => {
   it("has a label for every status", () => {
-    expect(Object.keys(INVOICE_STATUS).sort()).toEqual(["AUTHORIZED", "FAILED", "PENDING", "REJECTED", "SKIPPED"]);
+    expect(Object.keys(INVOICE_STATUS).sort()).toEqual(["AUTHORIZED", "CANCELLED", "FAILED", "PENDING", "REJECTED", "RETURN_REQUIRED", "SKIPPED"]);
     expect(INVOICE_STATUS.AUTHORIZED.label).toBe("Authorized");
+  });
+
+  it("says a cancelled invoice was cancelled because of the refund", () => {
+    expect(invoiceNote(invoice({ status: "CANCELLED", series: 1, number: 3, accessKey: KEY }))).toBe(
+      "Cancelled in Talão after the refund.",
+    );
+  });
+
+  it("says the seller owes a return invoice when Talão no longer cancels it", () => {
+    expect(
+      invoiceNote(invoice({ status: "RETURN_REQUIRED", reason: "authorized more than 24 hours ago", series: 1, number: 3 })),
+    ).toBe("Too late to cancel (authorized more than 24 hours ago). The seller issues a return invoice.");
+  });
+});
+
+describe("INVOICE_STATUS after a refund", () => {
+  it("labels the two refund outcomes", () => {
+    expect(INVOICE_STATUS.CANCELLED.label).toBe("Cancelled");
+    expect(INVOICE_STATUS.RETURN_REQUIRED.label).toBe("Return invoice needed");
+    expect(INVOICE_STATUS.RETURN_REQUIRED.tone).toBe("warning");
   });
 });

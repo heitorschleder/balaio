@@ -81,8 +81,10 @@ flowchart LR
   orders -. "invoices, if TALAO_URL (ADR 0016)" .-> talao["Talão invoices<br/>(separate repo)"]
 
   ordersdb -- "outbox relay" --> kafka[["Kafka<br/>balaio.orders.v1"]]
-  kafka -- "order.confirmed, inbox" --> shipping
-  kafka -. "order.confirmed, group invoicing" .-> orders
+  kafka -- "order.confirmed and order.refunded, inbox" --> shipping
+  kafka -. "order.confirmed and order.refunded, group invoicing" .-> orders
+  shipping -- "outbox relay" --> kafka2[["Kafka<br/>balaio.shipments.v1"]]
+  kafka2 -- "shipment.cancelled, group restock" --> orders
   shipping --- shippingdb[("shipping DB<br/>shipments, timeline,<br/>couriers, GPS points")]
 ```
 
@@ -213,6 +215,14 @@ sends the event to Kafka, and shipping creates one shipment per seller with a `B
 With Kafka down, payment still works and the event waits in the outbox. Couriers claim shipments (one
 winner per package), pick them up, send GPS points and deliver. Buyers see the status, the city and
 the live position, never the street, over HTTP or a WebSocket that pushes each change after it commits.
+
+Refunds are made in Vintém (its dashboard, its API, or Prosa's copilot), and Balaio follows them
+([ADR 0017](docs/adr/0017-orders-react-to-refunds.md)). Orders learns of a refund from the webhook, or by
+reading a confirmed order's payment again for 30 days. A full refund makes the order `REFUNDED` and
+publishes `order.refunded`. Shipping cancels the packages no courier has picked up and flags the
+others to go back to the seller, the invoicing consumer cancels each invoice in Talão (or marks it as
+needing a return invoice after Talão's 24 hours), and each cancelled package's units go back on sale.
+A partial refund only shows its amount on the order.
 
 A study guide in Portuguese explains each part: [docs/how-it-works.pt-BR.md](docs/how-it-works.pt-BR.md).
 The case study covers the decisions, how they are tested and what review caught: [docs/case-study.md](docs/case-study.md).
@@ -488,25 +498,25 @@ accounts yet).
 | `PUT /carts/{id}/items/{productId}` | `{"quantity": 1..10}` sets the quantity; up to 30 products |
 | `DELETE /carts/{id}/items/{productId}` | |
 | `POST /carts/{id}/checkout` | `{"buyer": {"name", "email", "taxId"?}, "shippingAddress": {"recipient"?, "street", "number", "complement"?, "district", "city", "state" (UF), "postalCode" (CEP)}}`; `409 out-of-stock` names what is short and reserves nothing. `taxId` is the buyer's CPF for the invoice, with or without dots and dash; wrong check digits give `422 validation` |
-| `GET /orders/{id}` | Status, shipping address, lines at checkout prices, current payment, `expiresAt` while unpaid. With `TALAO_URL` set, a confirmed order has `invoices`: per seller `status` (`PENDING`, `AUTHORIZED`, `REJECTED`, `FAILED`, `SKIPPED`), `series`, `number` and `accessKey` once numbered, `reason` otherwise. An order without a CPF is `SKIPPED` (`NO_TAX_ID`) from the start |
+| `GET /orders/{id}` | Status (`AWAITING_PAYMENT`, `PAYMENT_PENDING`, `CONFIRMED`, `CANCELLED`, `REFUNDED`), shipping address, lines at checkout prices, current payment, `expiresAt` while unpaid, `refundedMinor` once Vintém refunded part or all of it. With `TALAO_URL` set, a confirmed or refunded order has `invoices`: per seller `status` (`PENDING`, `AUTHORIZED`, `REJECTED`, `FAILED`, `SKIPPED`, and after a refund `CANCELLED` or `RETURN_REQUIRED`), `series`, `number` and `accessKey` once numbered, `reason` otherwise. An order without a CPF is `SKIPPED` (`NO_TAX_ID`) from the start |
 | `GET /orders/{id}/invoices/{sellerId}/xml` | With `TALAO_URL` set: the invoice's XML from Talão; `404 invoice-not-found` when that seller has no numbered invoice on the order, `503 talao-unavailable` |
-| `POST /orders/{id}/payments` | Needs `Idempotency-Key`. `{"method": "PIX"}` or `{"method": "CARD", "card": {...}}`. 200 paid, 202 pending, 402 declined, 409 when the order or this payment ended unpaid, 503 retry with the same key |
-| `POST /orders/{id}/cancel` | Unpaid orders; `409` while a card payment is in progress |
+| `POST /orders/{id}/payments` | Needs `Idempotency-Key`. `{"method": "PIX"}` or `{"method": "CARD", "card": {...}}`. 200 paid, 202 pending, 402 declined, 409 when the order or this payment ended unpaid or the order was refunded (`order-refunded`), 503 retry with the same key |
+| `POST /orders/{id}/cancel` | Unpaid orders; `409` while a card payment is in progress, and for paid or refunded orders |
 | `POST /webhooks/vintem` | Vintém payment events; 404 unless `VINTEM_WEBHOOK_SECRET` is set |
 | `PUT /admin/stock/{productId}` | Operator: `{"available": n}` (first load or recount) |
 | `POST /admin/stock/{productId}/adjustments` | Operator, needs `Idempotency-Key`: `{"delta": ±n, "reason"}`; `409 insufficient-stock` |
 | `GET /admin/stock/{productId}` | Operator: available, reserved, sold, latest 50 movements |
-| `GET /seller/orders` | Seller (`Authorization: Bearer bk_test_...`, checked against the catalog and cached 60 s): orders holding the seller's products, newest first, with only the seller's lines and subtotal. `status`, `page`, `size` (1 to 100). `503 catalog-unavailable` when the catalog cannot check the key |
+| `GET /seller/orders` | Seller (`Authorization: Bearer bk_test_...`, checked against the catalog and cached 60 s): orders holding the seller's products, newest first, with only the seller's lines and subtotal, and `refundedMinor` (of the whole order) after a refund. `status`, `page`, `size` (1 to 100). `503 catalog-unavailable` when the catalog cannot check the key |
 
 Shipping (`:8422`). Tracking codes and order ids are capabilities, like cart ids.
 
 | Method and path | Who | What |
 |---|---|---|
-| `GET /orders/{orderId}/shipments` | anyone | Tracking code, seller id and name, and status per package; empty until the event arrives |
-| `GET /tracking/{code}` | anyone | Status, timeline, items, destination city and state, position while on the way |
+| `GET /orders/{orderId}/shipments` | anyone | Tracking code, seller id and name, status and `returnToSeller` per package; empty until the event arrives |
+| `GET /tracking/{code}` | anyone | Status (`CANCELLED` when refunded before pickup), timeline, items, destination city and state, position while on the way, `returnToSeller: true` when refunded after pickup |
 | `WS /ws/tracking/{code}` | anyone | `snapshot`, then `status` and `position` messages; closes `1000` when finished, `4404` for an unknown code |
 | `GET /courier/shipments/available` | courier | Packages waiting for a courier, oldest first (`limit` 1 to 100) |
-| `GET /courier/shipments` | courier | My assigned and picked-up packages, with the full address |
+| `GET /courier/shipments` | courier | My assigned and picked-up packages, with the full address, and those cancelled by a refund in the last 24 hours |
 | `GET /courier/shipments/{id}` | courier | One of mine |
 | `POST /courier/shipments/{id}/claim` | courier | `409 shipment-taken` if another courier won |
 | `POST /courier/shipments/{id}/release` | courier | Give it back before pickup |
@@ -544,6 +554,12 @@ NCM), rejections and refusals stored with their reason, a 404 that is not Talão
 stored, an invoice cancelled in Talão stored as failed, names and SKUs cut to 60 characters without
 splitting an emoji, a malformed event skipped, the XML of another order's seller refused, and no
 consumer at all without `TALAO_URL`.
+Refunds: a full refund seen by polling and by webhook, partial refunds adding up and an older event
+arriving late, a refund seen before the paid event, Balaio's own refund of a late Pix leaving the
+cancelled order alone, a refunded order refusing payment and cancellation, packages cancelled or
+flagged (also when the courier picks up just before), the cancelled package's units back on sale once,
+invoices cancelled in Talão, past its window, already cancelled there, or Talão down, and redeliveries
+of every event changing nothing.
 For shipping: redelivered and malformed events, eight couriers claiming
 one package (one wins), resent and out-of-order GPS batches, the public view hiding the address, and
 the WebSocket feed from snapshot to the close after delivery.

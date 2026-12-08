@@ -17,4 +17,6 @@ public record Order(
         String declineReason,
         String cancelReason,
         Instant expiresAt,
-        Instant createdAt) {}
+        Instant createdAt,
+        /** What Vintém has refunded of the payment so far, in centavos; 0 when nothing. */
+        long refundedMinor) {}

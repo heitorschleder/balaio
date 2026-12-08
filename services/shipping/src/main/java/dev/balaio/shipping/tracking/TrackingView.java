@@ -17,6 +17,8 @@ public record TrackingView(
         List<Item> items,
         List<Event> timeline,
         Position currentPosition,
+        /** True when the order was refunded after the package left the seller; absent otherwise (ADR 0017). */
+        Boolean returnToSeller,
         Instant updatedAt) {
 
     public record Destination(String city, String state) {}

@@ -90,6 +90,17 @@ class TalaoClient {
                 .exchange((req, response) -> read(response, TalaoInvoice.class)));
     }
 
+    /** Cancels an authorized invoice; Talão refuses once 24 hours have passed or when it is not AUTHORIZED. */
+    TalaoInvoice cancel(UUID invoiceId, String reason) {
+        return call(() -> http.post().uri("/invoices/{id}/cancellation", invoiceId).contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("reason", reason)).exchange((request, response) -> read(response, TalaoInvoice.class)));
+    }
+
+    TalaoInvoice get(UUID invoiceId) {
+        return call(() -> http.get().uri("/invoices/{id}", invoiceId)
+                .exchange((request, response) -> read(response, TalaoInvoice.class)));
+    }
+
     byte[] xml(UUID invoiceId) {
         return call(() -> http.get().uri("/invoices/{id}/xml", invoiceId).accept(MediaType.APPLICATION_XML)
                 .exchange((request, response) -> read(response, byte[].class)));
@@ -121,7 +132,8 @@ class TalaoClient {
             JsonNode problem = problem(response);
             if (problem != null && problem.path("type").asText("").startsWith(PROBLEM_TYPES)) {
                 String detail = problem.hasNonNull("detail") ? problem.get("detail").asText() : "HTTP " + status;
-                throw new TalaoRefusedException(status, detail);
+                throw new TalaoRefusedException(status, problem.path("type").asText().substring(PROBLEM_TYPES.length()),
+                        detail);
             }
             // Not Talão's own refusal: most likely TALAO_URL points at something else. Nothing is wrong
             // with the request, so it is retried until the URL is fixed rather than stored as FAILED.

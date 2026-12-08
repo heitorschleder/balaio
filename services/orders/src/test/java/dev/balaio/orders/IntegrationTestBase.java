@@ -122,6 +122,25 @@ public abstract class IntegrationTestBase {
                 .param("o", orderId).query(String.class).single();
     }
 
+    /** Delivers a signed Vintém webhook for {@code payment}, as Vintém would right after the change. */
+    protected org.springframework.http.ResponseEntity<com.fasterxml.jackson.databind.JsonNode> sendWebhook(String type,
+            dev.vintem.sdk.model.Payment payment) {
+        try {
+            java.util.UUID eventId = java.util.UUID.randomUUID();
+            String body = dev.vintem.sdk.VintemJson.newObjectMapper().writeValueAsString(
+                    new dev.vintem.sdk.webhook.WebhookEvent(eventId, type, java.time.Instant.now(), payment, null));
+            long timestamp = java.time.Instant.now().getEpochSecond();
+            return api().post().uri("/webhooks/vintem").contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                    .header("webhook-id", eventId.toString())
+                    .header("webhook-timestamp", Long.toString(timestamp))
+                    .header("webhook-signature",
+                            dev.vintem.sdk.webhook.Webhooks.sign(WEBHOOK_SECRET, eventId.toString(), timestamp, body))
+                    .body(body).retrieve().toEntity(com.fasterxml.jackson.databind.JsonNode.class);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     /** A client for this app that returns 4xx/5xx responses instead of throwing. */
     protected RestClient api() {
         return RestClient.builder()

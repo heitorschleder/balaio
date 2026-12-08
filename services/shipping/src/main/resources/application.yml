@@ -10,6 +10,15 @@ spring:
     consumer:
       auto-offset-reset: earliest
       enable-auto-commit: false
+    # The outbox relay holds a transaction while it sends, so a broker that is down must fail fast
+    # (see libs/reliability). Refunds keep applying meanwhile; shipment.cancelled waits in outbox_message.
+    producer:
+      acks: all
+      properties:
+        enable.idempotence: true
+        max.block.ms: 5000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 10000
   mvc:
     problemdetails:
       enabled: true
@@ -29,11 +38,9 @@ shipping:
     # Browser origins allowed to call /courier/** (the courier app built for web). Empty: none.
     cors-allowed-origin-patterns: ${SHIPPING_COURIER_CORS_ALLOWED_ORIGIN_PATTERNS:}
 
-# Vendored reliability starter: shipping only consumes (inbox); it has no outbox to relay.
+# Vendored reliability starter: the inbox drops redelivered order events, the outbox carries
+# shipment.cancelled to orders (ADR 0017).
 reliability:
-  outbox:
-    relay:
-      enabled: false
   idempotency:
     web:
       problem-details: false

@@ -45,7 +45,7 @@ class CourierController {
     /** A shipment as its courier sees it, with the full delivery address. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record CourierShipment(UUID id, String trackingCode, String status, String sellerName, Address address,
-            List<Item> items, String failureReason, Instant updatedAt) {}
+            List<Item> items, String failureReason, boolean returnToSeller, Instant updatedAt) {}
 
     record FailRequest(@NotNull FailureReason reason) {}
 
@@ -120,6 +120,6 @@ class CourierController {
                 s.postalCode());
         var lines = items.of(s).stream().map(i -> new Item(i.sku(), i.title(), i.quantity())).toList();
         return new CourierShipment(s.id(), s.trackingCode(), s.status().name(), s.sellerName(), address, lines,
-                s.failureReason(), s.updatedAt());
+                s.failureReason(), s.returnToSeller(), s.updatedAt());
     }
 }

@@ -19,10 +19,14 @@ public class OrderEvents {
 
     public static final String TOPIC = "balaio.orders.v1";
     public static final String ORDER_CONFIRMED = "order.confirmed";
+    public static final String ORDER_REFUNDED = "order.refunded";
 
     /** Payload of {@code order.confirmed}: what shipping needs to send the goods, one package per seller. */
     public record OrderConfirmed(UUID orderId, Instant confirmedAt, Buyer buyer, ShippingAddress shippingAddress,
             List<Package> packages) {}
+
+    /** Payload of {@code order.refunded}: the order's payment was refunded in full (ADR 0017). */
+    public record OrderRefunded(UUID orderId, Instant refundedAt, long refundedMinor) {}
 
     public record Buyer(String name, String email) {}
 
@@ -57,5 +61,10 @@ public class OrderEvents {
         var event = new OrderConfirmed(orderId, clock.instant(), new Buyer(order.buyerName(), order.buyerEmail()),
                 orders.shippingAddress(orderId).orElse(null), packages);
         outbox.append(TOPIC, orderId.toString(), ORDER_CONFIRMED, event);
+    }
+
+    /** Queues {@code order.refunded}. Must run in the transaction that marks the order REFUNDED. */
+    public void refunded(UUID orderId, long refundedMinor) {
+        outbox.append(TOPIC, orderId.toString(), ORDER_REFUNDED, new OrderRefunded(orderId, clock.instant(), refundedMinor));
     }
 }

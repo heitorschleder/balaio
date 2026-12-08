@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { CopyButton, type IconComponent, SandboxTag, StatusBadge, type Tone } from "@heitorschleder/trama";
-import { Package, PackageCheck, PackageX, Truck, UserCheck } from "lucide-react";
+import { CopyButton, type IconComponent, Notice, SandboxTag, StatusBadge, type Tone } from "@heitorschleder/trama";
+import { Package, PackageCheck, PackageMinus, PackageX, Truck, UserCheck } from "lucide-react";
 import { SANDBOX_GPS_DESCRIPTION } from "@/lib/sandbox";
 import { formatDateTime } from "@/lib/dates";
 import {
@@ -31,6 +31,7 @@ const TONES: Record<ShipmentStatus, Tone> = {
   PICKED_UP: "info",
   DELIVERED: "success",
   DELIVERY_FAILED: "danger",
+  CANCELLED: "neutral",
 };
 
 const ICONS: Record<ShipmentStatus, IconComponent> = {
@@ -39,6 +40,7 @@ const ICONS: Record<ShipmentStatus, IconComponent> = {
   PICKED_UP: Truck,
   DELIVERED: PackageCheck,
   DELIVERY_FAILED: PackageX,
+  CANCELLED: PackageMinus,
 };
 
 const CONNECTION_TEXT: Record<Exclude<Connection, "idle" | "stopped">, string> = {
@@ -197,6 +199,10 @@ export function LiveTracking({
             : "Live updates stopped. Reload the page to check again."
           : CONNECTION_TEXT[connection]}
       </p>
+
+      {view.returnToSeller && (
+        <Notice tone="info">The order was refunded. This package goes back to {view.sellerName}.</Notice>
+      )}
 
       {position && (
         <p className={styles.position}>

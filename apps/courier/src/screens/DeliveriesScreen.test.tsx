@@ -27,6 +27,13 @@ describe('DeliveriesScreen', () => {
     expect(screen.getAllByText('Curitiba, PR · 3 items')).toHaveLength(2);
   });
 
+  it('keeps a package cancelled by a refund in the list, marked as cancelled', async () => {
+    const client = fakeClient({ mine: jest.fn(async () => [shipment({ status: 'CANCELLED' })]) });
+    await render(withSession(<DeliveriesScreen />, { client }));
+
+    expect(await screen.findByText('Cancelled')).toBeTruthy();
+  });
+
   it('opens a shipment', async () => {
     const client = fakeClient({ mine: jest.fn(async () => [shipment()]) });
     await render(withSession(<DeliveriesScreen />, { client }));

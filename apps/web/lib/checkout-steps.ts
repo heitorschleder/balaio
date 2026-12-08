@@ -13,9 +13,10 @@ export type StepState = "done" | "current" | "upcoming";
 
 /**
  * Where the shopper is. The cart page holds the cart and the address form (null: no order yet);
- * an order waits for payment until it is confirmed, then it is about delivery. A cancelled order has no step.
+ * an order waits for payment until it is confirmed, then it is about delivery. A cancelled or refunded order is
+ * closed and has no step.
  */
-export function checkoutStep(status: OrderStatus | null): CheckoutStepKey | "cancelled" {
+export function checkoutStep(status: OrderStatus | null): CheckoutStepKey | "closed" {
   switch (status) {
     case null:
       return "address";
@@ -25,7 +26,8 @@ export function checkoutStep(status: OrderStatus | null): CheckoutStepKey | "can
     case "CONFIRMED":
       return "delivery";
     case "CANCELLED":
-      return "cancelled";
+    case "REFUNDED":
+      return "closed";
   }
 }
 

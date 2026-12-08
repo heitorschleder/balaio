@@ -64,6 +64,16 @@ public class Reconciler {
                 log.error("expired order {} could not be cancelled, next pass retries it", orderId, e);
             }
         }
+        // Confirmed orders whose payment may have been refunded in Vintém without a webhook reaching Balaio.
+        // A failure keeps the lease, so the order is read again after LEASE.
+        for (UUID attemptId : orders.claimRefundChecks(BATCH, LEASE)) {
+            try {
+                payments.refreshAndAct(attemptId);
+            } catch (RuntimeException e) {
+                log.warn("refund check of attempt {} failed, next try in {} s: {}", attemptId, LEASE.toSeconds(), e.toString());
+            }
+            handled++;
+        }
         for (PaymentAttempt attempt : attempts.claimDue(BATCH, LEASE)) {
             long backoff = Math.min(1L << Math.min(attempt.checks(), 16), MAX_BACKOFF_SECONDS);
             try {

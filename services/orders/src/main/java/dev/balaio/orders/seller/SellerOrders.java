@@ -17,7 +17,7 @@ class SellerOrders {
     static final int MAX_PAGE_SIZE = 100;
 
     private record OrderRow(UUID id, OrderStatus status, Instant createdAt, String buyerName, String currency,
-            String shipCity, String shipState) {}
+            String shipCity, String shipState, long refundedMinor) {}
 
     private record LineRow(UUID orderId, UUID productId, String sku, String title, long unitPriceMinor, int quantity) {}
 
@@ -33,7 +33,7 @@ class SellerOrders {
             throw OrdersException.validation("page must be at least 1 and size between 1 and " + MAX_PAGE_SIZE);
         }
         List<OrderRow> orders = jdbc.sql("""
-                        SELECT o.id, o.status, o.created_at, o.buyer_name, o.currency, o.ship_city, o.ship_state
+                        SELECT o.id, o.status, o.created_at, o.buyer_name, o.currency, o.ship_city, o.ship_state, o.refunded_minor
                         FROM customer_order o
                         WHERE EXISTS (SELECT 1 FROM order_line l WHERE l.order_id = o.id AND l.seller_id = :seller)
                           AND (CAST(:status AS TEXT) IS NULL OR o.status = :status)
@@ -66,6 +66,6 @@ class SellerOrders {
         long subtotal = lines.stream().mapToLong(SellerOrderView.Line::lineTotalMinor).sum();
         var destination = order.shipCity() == null ? null : new SellerOrderView.Destination(order.shipCity(), order.shipState());
         return new SellerOrderView(order.id(), order.status(), order.createdAt(), order.buyerName(), destination, lines,
-                subtotal, order.currency());
+                subtotal, order.refundedMinor() > 0 ? order.refundedMinor() : null, order.currency());
     }
 }

@@ -5,9 +5,9 @@ import { formatDateTime } from "@/lib/dates";
 import { formatMinor } from "@/lib/money";
 import { ORDER_STATUS, ORDER_STATUSES } from "@/lib/order-status";
 import { getSeller, sellerApi } from "@/lib/seller-api";
-import { loadShipmentStates } from "@/lib/seller-orders";
+import { loadShipmentStates, type SellerShipment } from "@/lib/seller-orders";
 import { STATUS_LABELS as SHIPMENT_LABELS } from "@/lib/tracking";
-import type { OrderStatus, SellerOrder, SellerOrderPage, ShipmentStatus } from "@/lib/types";
+import type { OrderStatus, SellerOrder, SellerOrderPage } from "@/lib/types";
 import list from "../products/products.module.css";
 import styles from "./orders.module.css";
 
@@ -31,13 +31,15 @@ function pagedQuery(page: number, status: OrderStatus | undefined): string {
   return params.toString();
 }
 
-/** What the seller's package is doing. Only a confirmed order has one. */
-function shipmentText(order: SellerOrder, states: Map<string, ShipmentStatus | null> | null): string {
+/** What the seller's package is doing. Only a confirmed or refunded order has one. */
+function shipmentText(order: SellerOrder, states: Map<string, SellerShipment | null> | null): string {
   if (order.status === "CANCELLED") return "—";
-  if (order.status !== "CONFIRMED") return "Not paid yet";
+  if (order.status !== "CONFIRMED" && order.status !== "REFUNDED") return "Not paid yet";
   if (!states) return "Unavailable";
   const state = states.get(order.id);
-  return state ? SHIPMENT_LABELS[state] : "Not created yet";
+  if (!state) return order.status === "REFUNDED" ? "Not sent" : "Not created yet";
+  const label = SHIPMENT_LABELS[state.status];
+  return state.returnToSeller ? `${label}, coming back to you` : label;
 }
 
 function itemsText(order: SellerOrder): string {
@@ -55,7 +57,9 @@ export default async function SellerOrdersPage({ searchParams }: Props) {
     getSeller(),
   ]);
   const items = data.items;
-  const confirmed = items.filter((order) => order.status === "CONFIRMED").map((order) => order.id);
+  const confirmed = items
+    .filter((order) => order.status === "CONFIRMED" || order.status === "REFUNDED")
+    .map((order) => order.id);
   const states = await loadShipmentStates(confirmed, seller.id);
   // The orders service returns no total: a full page may have a next one (which can turn out empty).
   const hasNext = items.length === PAGE_SIZE;
@@ -125,6 +129,9 @@ export default async function SellerOrdersPage({ searchParams }: Props) {
                 const items = itemsText(order);
                 const shipment = shipmentText(order, states);
                 const total = formatMinor(order.subtotalMinor, order.currency);
+                const refunded = order.refundedMinor != null && (
+                  <div className="tr-muted nowrap">{formatMinor(order.refundedMinor, order.currency)} refunded on the order</div>
+                );
                 return (
                   <tr key={order.id}>
                     <td>
@@ -141,6 +148,7 @@ export default async function SellerOrdersPage({ searchParams }: Props) {
                         <span className="tr-visually-hidden">Your total: </span>
                         {total}
                       </div>
+                      <div className={styles.narrow}>{refunded}</div>
                     </td>
                     <td className={`tr-muted nowrap ${list.wide}`}>{formatDateTime(order.createdAt)}</td>
                     <td className={list.wide}>
@@ -154,7 +162,10 @@ export default async function SellerOrdersPage({ searchParams }: Props) {
                     <td className={`tr-truncate ${styles.items} ${list.wide}`} title={items}>
                       {items}
                     </td>
-                    <td className={`tr-num ${list.wide}`}>{total}</td>
+                    <td className={`tr-num ${list.wide}`}>
+                      {total}
+                      {refunded}
+                    </td>
                     <td>
                       <StatusBadge label={orderStatus.label} tone={orderStatus.tone} icon={orderStatus.icon} />
                       <div className={`tr-muted nowrap ${styles.narrow}`}>

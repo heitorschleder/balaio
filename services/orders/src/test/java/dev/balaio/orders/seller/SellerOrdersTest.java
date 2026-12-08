@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.fasterxml.jackson.databind.JsonNode;
 import dev.balaio.orders.FakeCatalog;
 import dev.balaio.orders.IntegrationTestBase;
+import dev.vintem.sdk.webhook.WebhookEvent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -118,6 +119,36 @@ class SellerOrdersTest extends IntegrationTestBase {
         assertThat(ids(list(a.key(), "?status=AWAITING_PAYMENT").getBody())).containsExactly(kept.toString());
         assertThat(list(a.key(), "?status=CANCELLED").getBody().get("items").get(0).get("status").asText())
                 .isEqualTo("CANCELLED");
+    }
+
+    @Test
+    void refundedOrderShowsStatusAndAmount() {
+        var a = seller("Loja R (sample)");
+        var coffee = product(a, "Café", 4000);
+        UUID partly = orderOf(Map.of(coffee, 1));
+        UUID refunded = orderOf(Map.of(coffee, 1));
+        UUID untouched = orderOf(Map.of(coffee, 1));
+        for (UUID id : List.of(partly, refunded)) {
+            assertThat(pay(id, "k1", pix()).getStatusCode().value()).isEqualTo(202);
+            var paid = VINTEM.payPix(VINTEM.all().getLast().id());
+            sendWebhook(WebhookEvent.PAYMENT_CAPTURED, paid);
+            sendWebhook(WebhookEvent.PAYMENT_REFUNDED, VINTEM.refundExternally(paid.id(), id.equals(partly) ? 1500 : 4000));
+        }
+
+        JsonNode all = list(a.key(), "").getBody().get("items");
+        assertThat(ids(list(a.key(), "?status=REFUNDED").getBody())).containsExactly(refunded.toString());
+        for (JsonNode order : all) {
+            String id = order.get("id").asText();
+            if (id.equals(partly.toString())) {
+                assertThat(order.get("status").asText()).isEqualTo("CONFIRMED");
+                assertThat(order.get("refundedMinor").asLong()).isEqualTo(1500);
+            } else if (id.equals(refunded.toString())) {
+                assertThat(order.get("status").asText()).isEqualTo("REFUNDED");
+                assertThat(order.get("refundedMinor").asLong()).isEqualTo(4000);
+            } else if (id.equals(untouched.toString())) {
+                assertThat(order.has("refundedMinor")).isFalse();
+            }
+        }
     }
 
     @Test

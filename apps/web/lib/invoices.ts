@@ -1,5 +1,5 @@
 import type { IconComponent, Tone } from "@heitorschleder/trama";
-import { FileCheck, FileClock, FileExclamationPoint, FileMinus, FileX } from "lucide-react";
+import { FileCheck, FileClock, FileExclamationPoint, FileMinus, FileWarning, FileX, FileX2 } from "lucide-react";
 import type { InvoiceStatus, OrderInvoice } from "./types";
 
 /** How an invoice's status reads on the order page. */
@@ -9,12 +9,15 @@ export const INVOICE_STATUS: Record<InvoiceStatus, { label: string; tone: Tone; 
   REJECTED: { label: "Rejected", tone: "danger", icon: FileX },
   FAILED: { label: "Not issued", tone: "danger", icon: FileExclamationPoint },
   SKIPPED: { label: "Not issued", tone: "neutral", icon: FileMinus },
+  CANCELLED: { label: "Cancelled", tone: "neutral", icon: FileX2 },
+  RETURN_REQUIRED: { label: "Return invoice needed", tone: "warning", icon: FileWarning },
 };
 
 const SKIP_REASONS: Record<string, string> = {
   NO_TAX_ID: "No CPF was given at checkout, so no invoice was issued.",
   SELLER_NOT_SET_UP: "This seller does not issue invoices through Balaio yet.",
   NO_NCM: "A product has no tax classification yet.",
+  ORDER_REFUNDED: "The order was refunded before the invoice was issued.",
 };
 
 /** The 44-digit access key in groups of 4, the way a DANFE prints it. */
@@ -40,6 +43,10 @@ export function invoiceNote(invoice: OrderInvoice): string | null {
       return `Could not be issued: ${invoice.reason ?? "no reason given"}`;
     case "SKIPPED":
       return SKIP_REASONS[invoice.reason ?? ""] ?? "No invoice was issued.";
+    case "CANCELLED":
+      return "Cancelled in Talão after the refund.";
+    case "RETURN_REQUIRED":
+      return `Too late to cancel (${invoice.reason ?? "Talão refused"}). The seller issues a return invoice.`;
   }
 }
 

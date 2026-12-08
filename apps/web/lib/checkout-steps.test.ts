@@ -10,7 +10,8 @@ describe("checkoutStep", () => {
     expect(checkoutStep("AWAITING_PAYMENT")).toBe("payment");
     expect(checkoutStep("PAYMENT_PENDING")).toBe("payment");
     expect(checkoutStep("CONFIRMED")).toBe("delivery");
-    expect(checkoutStep("CANCELLED")).toBe("cancelled");
+    expect(checkoutStep("CANCELLED")).toBe("closed");
+    expect(checkoutStep("REFUNDED")).toBe("closed");
   });
 });
 

@@ -44,6 +44,14 @@ describe("shipmentFor", () => {
 });
 
 describe("loadShipmentStates", () => {
+  it("says when the seller's package goes back to them after a refund", async () => {
+    routes = { [`/orders/${ORDER_1}/shipments`]: json([{ ...shipment(SELLER, "PICKED_UP"), returnToSeller: true }]) };
+
+    const states = await loadShipmentStates([ORDER_1], SELLER, { baseUrl });
+
+    expect(states?.get(ORDER_1)).toEqual({ status: "PICKED_UP", returnToSeller: true });
+  });
+
   it("maps each order to the seller's package status, or null when none exists yet", async () => {
     routes = {
       [`/orders/${ORDER_1}/shipments`]: json([shipment(OTHER, "DELIVERED", "BLBBBBBBBBBB"), shipment(SELLER, "ASSIGNED")]),
@@ -54,7 +62,7 @@ describe("loadShipmentStates", () => {
 
     expect(states).toEqual(
       new Map([
-        [ORDER_1, "ASSIGNED"],
+        [ORDER_1, { status: "ASSIGNED", returnToSeller: false }],
         [ORDER_2, null],
       ]),
     );

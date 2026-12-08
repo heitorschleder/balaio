@@ -8,6 +8,8 @@ import dev.balaio.orders.order.OrderRepository;
 import dev.balaio.orders.order.OrderStatus;
 import dev.vintem.sdk.model.Payment;
 import dev.vintem.sdk.model.PaymentMethod;
+import dev.vintem.sdk.model.PaymentStatus;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
@@ -25,15 +27,21 @@ public class OrderSaga {
 
     /** How often a Pix charge waiting for its payer is polled when no webhook arrives. */
     static final Duration PIX_POLL = Duration.ofSeconds(5);
+    /** How long after the payment a confirmed order is still checked for refunds made in Vintém. */
+    static final Duration REFUND_WATCH = Duration.ofDays(30);
+    static final Duration REFUND_CHECK_MIN = Duration.ofMinutes(1);
+    static final Duration REFUND_CHECK_MAX = Duration.ofHours(6);
 
     private final OrderRepository orders;
     private final AttemptRepository attempts;
     private final StockRepository stock;
     private final OrderEvents events;
     private final TransactionTemplate tx;
+    private final Clock clock;
 
     public OrderSaga(OrderRepository orders, AttemptRepository attempts, StockRepository stock, OrderEvents events,
-            TransactionTemplate tx) {
+            TransactionTemplate tx, Clock clock) {
+        this.clock = clock;
         this.orders = orders;
         this.attempts = attempts;
         this.stock = stock;
@@ -53,10 +61,13 @@ public class OrderSaga {
             boolean current = attemptId.equals(order.currentAttemptId());
             boolean open = order.status() == OrderStatus.AWAITING_PAYMENT || order.status() == OrderStatus.PAYMENT_PENDING;
 
-            if (advances) {
+            // Money taken: paid, or already refunded when the paid event never reached Balaio.
+            boolean taken = now == AttemptStatus.SUCCEEDED
+                    || (now == AttemptStatus.REFUNDED && payment.refundedMinor() > 0);
+            if (advances && rank(attempt.status()) < rank(AttemptStatus.SUCCEEDED)) {
                 switch (now) {
-                    case SUCCEEDED -> {
-                        if (open) {
+                    case SUCCEEDED, REFUNDED -> {
+                        if (open && taken) {
                             if (!current) {
                                 orders.startAttempt(orderId, attemptId);
                             }
@@ -74,6 +85,7 @@ public class OrderSaga {
                     default -> { }
                 }
             }
+            order = recordRefund(order, attempt, payment);
 
             NextAction next = nextAction(now, order, attemptId);
             if (attempt.status() == AttemptStatus.FAILED && observed != null) {
@@ -132,6 +144,7 @@ public class OrderSaga {
                     return;
                 }
                 case CONFIRMED -> throw OrdersException.orderConfirmed(orderId);
+                case REFUNDED -> throw OrdersException.orderRefunded(orderId);
                 default -> { }
             }
             var inFlight = attempts.forOrder(orderId).stream()
@@ -153,8 +166,45 @@ public class OrderSaga {
         });
     }
 
+    /**
+     * The paying attempt of a confirmed order: records what Vintém refunded (a full refund makes the order
+     * REFUNDED and queues {@code order.refunded}) and schedules the next refund check. Other attempts and orders
+     * are left alone: a refund Balaio made itself (a late Pix on a cancelled order, a second payment) is not one.
+     */
+    private Order recordRefund(Order order, PaymentAttempt attempt, Payment payment) {
+        boolean paying = attempt.id().equals(order.currentAttemptId());
+        if (!paying || (order.status() != OrderStatus.CONFIRMED && order.status() != OrderStatus.REFUNDED)) {
+            return order;
+        }
+        if (order.status() == OrderStatus.CONFIRMED && payment.refundedMinor() > order.refundedMinor()) {
+            boolean full = payment.status() == PaymentStatus.REFUNDED;
+            if (orders.recordRefund(order.id(), payment.refundedMinor(), full) && full) {
+                events.refunded(order.id(), payment.refundedMinor());
+            }
+            order = orders.find(order.id()).orElseThrow();
+        }
+        orders.scheduleRefundCheck(order.id(), order.status() == OrderStatus.CONFIRMED ? refundCheckIn(attempt) : null);
+        return order;
+    }
+
+    /**
+     * Refunds are made in Vintém (Prosa, the dashboard) and its webhook may never reach Balaio, so the reconciler
+     * reads a confirmed order's payment again: often right after the sale, less often as it ages (a tenth of its
+     * age, between 1 minute and 6 hours), and not at all after {@link #REFUND_WATCH}.
+     */
+    private Duration refundCheckIn(PaymentAttempt attempt) {
+        Duration age = Duration.between(attempt.createdAt(), clock.instant());
+        if (age.compareTo(REFUND_WATCH) > 0) {
+            return null;
+        }
+        Duration tenth = age.dividedBy(10);
+        return tenth.compareTo(REFUND_CHECK_MIN) < 0 ? REFUND_CHECK_MIN
+                : tenth.compareTo(REFUND_CHECK_MAX) > 0 ? REFUND_CHECK_MAX : tenth;
+    }
+
     private static NextAction nextAction(AttemptStatus status, Order order, UUID attemptId) {
-        boolean paidByAnother = order.status() == OrderStatus.CONFIRMED && !attemptId.equals(order.currentAttemptId());
+        boolean paidByAnother = (order.status() == OrderStatus.CONFIRMED || order.status() == OrderStatus.REFUNDED)
+                && !attemptId.equals(order.currentAttemptId());
         return switch (status) {
             case AUTHORIZED -> order.status() == OrderStatus.CANCELLED || paidByAnother ? NextAction.VOID : NextAction.CAPTURE;
             case SUCCEEDED -> order.status() == OrderStatus.CANCELLED || paidByAnother ? NextAction.REFUND : NextAction.NONE;
@@ -182,7 +232,9 @@ public class OrderSaga {
             case CAPTURED, PAID -> AttemptStatus.SUCCEEDED;
             case VOIDED -> AttemptStatus.VOIDED;
             case EXPIRED -> AttemptStatus.EXPIRED;
-            case PARTIALLY_REFUNDED, REFUNDED -> AttemptStatus.REFUNDED;
+            // A partly refunded payment is still a sale; what is left of it can still be refunded.
+            case PARTIALLY_REFUNDED -> AttemptStatus.SUCCEEDED;
+            case REFUNDED -> AttemptStatus.REFUNDED;
             case UNKNOWN -> null;
         };
     }

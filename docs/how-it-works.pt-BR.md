@@ -415,6 +415,43 @@ o `orders` cadastrar de novo, como no passo 5). Sem cancelamento nem carta de co
 - Como o mesmo vendedor emite notas em pedidos diferentes sem colisão de chave? O Talão separa as chaves
   por emitente, e a chave é o id do pedido.
 
+## Estorno: o pedido acompanha o que a Vintém fez
+
+O estorno não nasce no Balaio. O operador estorna na Vintém (painel, API ou o copiloto do Prosa), e o
+Balaio precisa acompanhar (ADR 0017). Antes disso, a Vintém dizia `REFUNDED`, mas o pedido continuava
+`CONFIRMED`, a nota continuava autorizada e o pacote seguia viagem.
+
+- **Como o pedido fica sabendo.** Pelo webhook `payment.refunded` ou lendo o pagamento de novo. A saga
+  grava `refunded_minor` no pedido, e esse valor só sobe. Um evento antigo que chega atrasado não muda
+  nada. Estorno total → pedido `REFUNDED` e `order.refunded` no outbox, na mesma transação. Estorno
+  parcial → só o valor aparece, e o pedido segue `CONFIRMED`.
+- **Sem webhook.** O reconciliador relê o pagamento de um pedido confirmado em intervalos que crescem
+  com a idade do pagamento (um décimo da idade, entre 1 min e 6 h) e para depois de 30 dias. A agenda
+  fica em `customer_order.refund_check_at`, separada das tentativas, para que essas releituras não
+  ocupem o lote dos pagamentos em andamento.
+- **Pacotes.** O `shipping` recebe `order.refunded` no mesmo tópico e com a mesma chave do
+  `order.confirmed`, então as entregas já existem. Um pacote que ainda não foi retirado vira
+  `CANCELLED`, e o entregador que estava com ele vê "não retire". Um pacote já retirado ou entregue
+  mantém o status e ganha a marca "volta para o vendedor". As linhas ficam travadas: se o entregador
+  confirmar a retirada no mesmo instante, ou a retirada vem antes (e o pacote é marcado) ou espera e
+  encontra o pacote cancelado.
+- **Estoque.** Cada pacote cancelado vira `shipment.cancelled` no tópico `balaio.shipments.v1`, pelo
+  outbox do `shipping`. O `orders` (grupo `restock`) devolve ao estoque as unidades daquele vendedor,
+  lendo as próprias reservas: `COMMITTED` → `RELEASED` e um movimento `RETURNED` no livro. Isso acontece
+  uma vez só, e só para pedido `REFUNDED`.
+- **Notas.** O consumidor de notas cancela cada nota autorizada no Talão. Se o Talão recusa (passou das
+  24 h, por exemplo), a nota fica `RETURN_REQUIRED`: o vendedor precisa emitir uma nota de devolução,
+  o que o Balaio não faz.
+
+Perguntas para treinar:
+
+- Por que o `shipping` não chama a Vintém? Ele precisaria de credenciais e de saber qual pagamento é de
+  qual pedido. O `orders` já sabe as duas coisas e publica um evento.
+- Por que o estoque volta só depois do `shipment.cancelled`, e não no estorno? Só o `shipping` sabe se o
+  pacote saiu do vendedor. Pacote em trânsito não volta para a prateleira sozinho.
+- O que um estorno parcial muda? Só o valor mostrado. A Vintém estorna um valor, não itens, então não
+  dá para saber qual pacote ou nota cancelar.
+
 ## O app do entregador
 
 `apps/courier` é um app React Native com Expo (SDK 58) e Expo Router. O mesmo código roda em iOS,

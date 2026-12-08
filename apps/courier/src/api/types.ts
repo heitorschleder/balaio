@@ -1,6 +1,7 @@
 /** Shapes of the shipping service's courier API (services/shipping, CourierController). */
 
-export type ShipmentStatus = 'READY_FOR_PICKUP' | 'ASSIGNED' | 'PICKED_UP' | 'DELIVERED' | 'DELIVERY_FAILED';
+/** CANCELLED: the order was refunded before pickup. */
+export type ShipmentStatus = 'READY_FOR_PICKUP' | 'ASSIGNED' | 'PICKED_UP' | 'DELIVERED' | 'DELIVERY_FAILED' | 'CANCELLED';
 
 export type FailureReason = 'RECIPIENT_ABSENT' | 'ADDRESS_NOT_FOUND' | 'REFUSED' | 'DAMAGED';
 
@@ -36,6 +37,8 @@ export type CourierShipment = {
   address: Address;
   items: Item[];
   failureReason?: FailureReason;
+  /** The order was refunded after pickup: the package goes back to the seller. */
+  returnToSeller?: boolean;
   updatedAt: string;
 };
 

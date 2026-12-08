@@ -95,6 +95,10 @@ public class OrdersException extends RuntimeException {
         return new OrdersException("order-confirmed", HttpStatus.CONFLICT, "order " + orderId + " is already paid");
     }
 
+    public static OrdersException orderRefunded(UUID orderId) {
+        return new OrdersException("order-refunded", HttpStatus.CONFLICT, "order " + orderId + " was refunded");
+    }
+
     public static OrdersException orderCancelled(UUID orderId) {
         return new OrdersException("order-cancelled", HttpStatus.CONFLICT, "order " + orderId + " was cancelled");
     }

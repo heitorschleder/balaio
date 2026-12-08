@@ -14,7 +14,8 @@ public class ShipmentRepository {
 
     private static final String COLUMNS = """
             id, tracking_code, order_id, seller_id, seller_name, recipient, street, number, complement, district,
-            city, state, postal_code, items::text AS items, status, courier_id, failure_reason, created_at, updated_at""";
+            city, state, postal_code, items::text AS items, status, courier_id, failure_reason, created_at, updated_at,
+            return_to_seller""";
 
     private final JdbcClient jdbc;
 
@@ -70,9 +71,13 @@ public class ShipmentRepository {
                 .param("l", limit).query(Shipment.class).list();
     }
 
+    /** The courier's packages to pick up or deliver, and those cancelled under them in the last 24 hours. */
     public List<Shipment> activeFor(UUID courierId) {
         return jdbc.sql("""
-                        SELECT %s FROM shipment WHERE courier_id = :c AND status IN ('ASSIGNED', 'PICKED_UP')
+                        SELECT %s FROM shipment
+                        WHERE courier_id = :c
+                          AND (status IN ('ASSIGNED', 'PICKED_UP')
+                               OR (status = 'CANCELLED' AND updated_at > now() - interval '24 hours'))
                         ORDER BY created_at, id
                         """.formatted(COLUMNS))
                 .param("c", courierId).query(Shipment.class).list();
@@ -102,5 +107,29 @@ public class ShipmentRepository {
     public List<Event> events(UUID shipmentId) {
         return jdbc.sql("SELECT status, note, occurred_at FROM shipment_event WHERE shipment_id = :s ORDER BY id")
                 .param("s", shipmentId).query(Event.class).list();
+    }
+
+    /** The order's shipments, locked in id order so concurrent refunds and courier steps cannot deadlock. */
+    public List<Shipment> lockForOrder(UUID orderId) {
+        return jdbc.sql("SELECT " + COLUMNS + " FROM shipment WHERE order_id = :o ORDER BY id FOR UPDATE")
+                .param("o", orderId).query(Shipment.class).list();
+    }
+
+    /** Cancels a package no courier has picked up yet; false when it has left the seller since. */
+    public boolean cancel(UUID id) {
+        return jdbc.sql("""
+                        UPDATE shipment SET status = 'CANCELLED', updated_at = now()
+                        WHERE id = :id AND status IN ('READY_FOR_PICKUP', 'ASSIGNED')
+                        """)
+                .param("id", id).update() == 1;
+    }
+
+    /** Flags a package that has left the seller to go back; false when it is already flagged. */
+    public boolean flagReturn(UUID id) {
+        return jdbc.sql("""
+                        UPDATE shipment SET return_to_seller = true, updated_at = now()
+                        WHERE id = :id AND NOT return_to_seller AND status IN ('PICKED_UP', 'DELIVERED', 'DELIVERY_FAILED')
+                        """)
+                .param("id", id).update() == 1;
     }
 }

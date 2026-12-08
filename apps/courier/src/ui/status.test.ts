@@ -1,4 +1,4 @@
-import { CircleCheck, CircleHelp, CircleX, Clock, Truck, UserCheck } from 'lucide-react-native';
+import { Ban, CircleCheck, CircleHelp, CircleX, Clock, Truck, UserCheck } from 'lucide-react-native';
 
 import { colors } from '../theme';
 import { statusView } from './status';
@@ -10,6 +10,7 @@ describe('statusView', () => {
     ['PICKED_UP', 'On the way', Truck, colors.infoFg],
     ['DELIVERED', 'Delivered', CircleCheck, colors.successFg],
     ['DELIVERY_FAILED', 'Delivery failed', CircleX, colors.dangerFg],
+    ['CANCELLED', 'Cancelled', Ban, colors.neutralFg],
   ] as const)('%s → %s', (status, text, icon, fg) => {
     const view = statusView(status);
     expect(view.text).toBe(text);

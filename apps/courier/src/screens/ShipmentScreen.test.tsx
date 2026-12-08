@@ -31,6 +31,24 @@ describe('ShipmentScreen', () => {
     expect(client.get).toHaveBeenCalledWith(ID);
   });
 
+  it('tells the courier not to pick up a package whose order was refunded', async () => {
+    const client = fakeClient({ get: jest.fn(async () => shipment({ status: 'CANCELLED' })) });
+    await render(withSession(<ShipmentScreen />, { client }));
+
+    expect(await screen.findByText('Order refunded. Do not pick this package up.')).toBeTruthy();
+    expect(screen.getByText('Cancelled')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Confirm pickup' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Give back' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Back to deliveries' })).toBeTruthy();
+  });
+
+  it('tells the courier to bring back a package whose order was refunded on the way', async () => {
+    const client = fakeClient({ get: jest.fn(async () => shipment({ status: 'PICKED_UP', returnToSeller: true })) });
+    await render(withSession(<ShipmentScreen />, { client }));
+
+    expect(await screen.findByText('Order refunded. Bring this package back to Casa Aroma (sample).')).toBeTruthy();
+  });
+
   it('confirms pickup', async () => {
     const client = fakeClient({
       get: jest.fn(async () => shipment()),

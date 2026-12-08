@@ -88,7 +88,8 @@ Option 3: package `dev.balaio.orders.invoice`, consumer group `invoicing` on `ba
   Numbering restarts at 1 for that seller, which is what a fresh Talão would do anyway.
 - Simplified for the sandbox: the NCM is per category, not per product; fiscal profiles sit in the
   orders database and only the sample sellers have one (a seller settings page would own them);
-  the Talão issuer id is cached in orders; there is no cancellation or correction letter.
+  the Talão issuer id is cached in orders; there is no correction letter. *Update (E3): a full refund cancels the invoices, or marks
+  them as needing a return invoice; see [ADR 0017](0017-orders-react-to-refunds.md).*
 - Turning `TALAO_URL` on for the first time starts the `invoicing` group at the earliest offset
   Kafka still keeps (7 days by default). Confirmed orders older than that never reach the consumer:
   without a CPF they show `SKIPPED` anyway, with one they stay `PENDING`. Orders has no record of

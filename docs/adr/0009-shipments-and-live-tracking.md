@@ -65,6 +65,8 @@ client is dropped instead of blocking a courier's request.
   with one consumer group per instance), and let each instance push to its own sockets.
 - Couriers authenticate with `ck_test_` keys made by the operator (`POST /admin/couriers`). There is no
   courier sign-up or dispatch logic: whoever claims first gets the package.
+- *Update (E3): a refund cancels packages not picked up yet (`CANCELLED`) and flags the others to go back
+  to the seller; see [ADR 0017](0017-orders-react-to-refunds.md).*
 - A failed delivery is final in this version. Returning goods to the seller and a second attempt are
   out of scope.
 - The tracking code is a capability, like the cart and order ids. Anyone who has it sees the city and

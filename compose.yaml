@@ -2,6 +2,7 @@ name: balaio
 
 services:
   postgres:
+    mem_limit: 256m
     image: postgres:16-alpine
     environment:
       POSTGRES_DB: catalog
@@ -16,13 +17,14 @@ services:
       retries: 30
 
   opensearch:
+    mem_limit: 768m
     image: opensearchproject/opensearch:2.19.3
     environment:
       discovery.type: single-node
       # Local sandbox only: no TLS or users, and the port is not published to the host.
       DISABLE_SECURITY_PLUGIN: "true"
       DISABLE_INSTALL_DEMO_CONFIG: "true"
-      OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+      OPENSEARCH_JAVA_OPTS: -Xms256m -Xmx256m
     volumes:
       - opensearch-data:/usr/share/opensearch/data
     healthcheck:
@@ -32,10 +34,12 @@ services:
       retries: 40
 
   catalog:
+    mem_limit: 512m
     build:
       context: .
       dockerfile: services/catalog/Dockerfile
     environment:
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60
       CATALOG_DB_URL: jdbc:postgresql://postgres:5432/catalog
       CATALOG_DB_USER: balaio
       CATALOG_DB_PASSWORD: balaio
@@ -61,8 +65,10 @@ services:
   # Single Kafka broker in KRaft mode (no ZooKeeper). Carries order events from orders to shipping
   # (ADR 0008). Not published to the host.
   kafka:
+    mem_limit: 640m
     image: apache/kafka:3.9.1
     environment:
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx256m
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
       KAFKA_LISTENERS: INTERNAL://:9092,CONTROLLER://:9093
@@ -87,6 +93,7 @@ services:
 
   # The orders service owns its own database (carts, orders, stock, payment attempts).
   orders-postgres:
+    mem_limit: 256m
     image: postgres:16-alpine
     environment:
       POSTGRES_DB: orders
@@ -101,10 +108,12 @@ services:
       retries: 30
 
   orders:
+    mem_limit: 512m
     build:
       context: .
       dockerfile: services/orders/Dockerfile
     environment:
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60
       ORDERS_DB_URL: jdbc:postgresql://orders-postgres:5432/orders
       ORDERS_DB_USER: balaio
       ORDERS_DB_PASSWORD: balaio
@@ -142,6 +151,7 @@ services:
 
   # The shipping service owns its own database (shipments, couriers, positions).
   shipping-postgres:
+    mem_limit: 256m
     image: postgres:16-alpine
     environment:
       POSTGRES_DB: shipping
@@ -156,10 +166,12 @@ services:
       retries: 30
 
   shipping:
+    mem_limit: 512m
     build:
       context: .
       dockerfile: services/shipping/Dockerfile
     environment:
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60
       SHIPPING_DB_URL: jdbc:postgresql://shipping-postgres:5432/shipping
       SHIPPING_DB_USER: balaio
       SHIPPING_DB_PASSWORD: balaio
@@ -186,6 +198,7 @@ services:
   # Storefront and seller dashboard. Only this app talks to the browser; it calls catalog and orders
   # from the server (ADR 0006). Published on the loopback interface only.
   web:
+    mem_limit: 256m
     build:
       context: apps/web
     environment:

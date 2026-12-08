@@ -286,3 +286,46 @@ export interface BuyerOrderSummary {
   itemCount: number;
   firstItemTitle?: string;
 }
+
+/** One line of the stock ledger (orders service). `delta` is the change to available units. */
+export interface StockMovement {
+  id: number;
+  kind: "SET" | "ADJUSTED" | "RESERVED" | "RELEASED" | "SOLD" | "RETURNED";
+  delta: number;
+  availableAfter: number;
+  orderId?: string;
+  reason?: string;
+  /** Set only for changes made by hand. */
+  actor?: "OPERATOR" | "SELLER";
+  createdAt: string;
+}
+
+/** A seller's product with its stock. `onHand` = `available` + `reserved`. */
+export interface SellerStockItem {
+  productId: string;
+  sku: string;
+  title: string;
+  status: ProductStatus;
+  onHand: number;
+  reserved: number;
+  available: number;
+  sold: number;
+}
+
+export interface SellerStockPage {
+  items: SellerStockItem[];
+  page: number;
+  size: number;
+}
+
+export interface SellerStockSummary {
+  products: number;
+  /** Active products with no unit available. */
+  outOfStock: number;
+  unitsAvailable: number;
+  unitsReserved: number;
+}
+
+export interface SellerStockDetail extends SellerStockItem {
+  movements: StockMovement[];
+}

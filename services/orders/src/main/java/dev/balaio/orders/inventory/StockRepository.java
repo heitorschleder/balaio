@@ -1,9 +1,12 @@
 package dev.balaio.orders.inventory;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -34,7 +37,7 @@ public class StockRepository {
                         RETURNING available
                         """)
                 .param("p", productId).param("a", available).query(Integer.class).single();
-        record(productId, "SET", after - before, after, null, null);
+        record(productId, "SET", after - before, after, null, null, StockActor.OPERATOR);
         return after;
     }
 
@@ -42,7 +45,7 @@ public class StockRepository {
      * Adds {@code delta} units (negative to write units off) and returns the new available count, or
      * empty when fewer than {@code -delta} units are available. Reserved units cannot be written off.
      */
-    public OptionalInt adjust(UUID productId, int delta, String reason) {
+    public OptionalInt adjust(UUID productId, int delta, String reason, StockActor actor) {
         Optional<Integer> after = delta > 0
                 ? jdbc.sql("""
                                 INSERT INTO stock (product_id, available) VALUES (:p, :d)
@@ -57,7 +60,7 @@ public class StockRepository {
                                 RETURNING available
                                 """)
                         .param("p", productId).param("d", delta).query(Integer.class).optional();
-        after.ifPresent(available -> record(productId, "ADJUSTED", delta, available, null, reason));
+        after.ifPresent(available -> record(productId, "ADJUSTED", delta, available, null, reason, actor));
         return after.map(OptionalInt::of).orElse(OptionalInt.empty());
     }
 
@@ -74,7 +77,7 @@ public class StockRepository {
                         RETURNING available
                         """)
                 .param("p", productId).param("q", quantity).query(Integer.class).optional();
-        after.ifPresent(available -> record(productId, "RESERVED", -quantity, available, orderId, null));
+        after.ifPresent(available -> record(productId, "RESERVED", -quantity, available, orderId, null, null));
         return after.isPresent();
     }
 
@@ -129,7 +132,7 @@ public class StockRepository {
         Optional<Integer> available = jdbc.sql("SELECT available FROM stock WHERE product_id = :p")
                 .param("p", productId).query(Integer.class).optional();
         List<StockMovement> movements = jdbc.sql("""
-                        SELECT id, kind, delta, available_after, order_id, reason, created_at
+                        SELECT id, kind, delta, available_after, order_id, reason, actor, created_at
                         FROM stock_movement WHERE product_id = :p ORDER BY id DESC LIMIT :limit
                         """)
                 .param("p", productId).param("limit", MOVEMENTS_SHOWN).query(StockMovement.class).list();
@@ -141,18 +144,40 @@ public class StockRepository {
         return Optional.of(new StockView(productId, available.orElse(0), reserved, sold, movements));
     }
 
+    /**
+     * Levels of each product in one query. Products that never had stock are absent from the map.
+     */
+    public Map<UUID, StockLevels> levels(Collection<UUID> productIds) {
+        if (productIds.isEmpty()) {
+            return Map.of();
+        }
+        record Row(UUID productId, int available, int reserved, int sold) {}
+        return jdbc.sql("""
+                        SELECT s.product_id, s.available,
+                               COALESCE(SUM(r.quantity) FILTER (WHERE r.status = 'RESERVED'), 0) AS reserved,
+                               COALESCE(SUM(r.quantity) FILTER (WHERE r.status = 'COMMITTED'), 0) AS sold
+                        FROM stock s LEFT JOIN reservation r ON r.product_id = s.product_id
+                        WHERE s.product_id IN (:ids)
+                        GROUP BY s.product_id, s.available
+                        """)
+                .param("ids", productIds).query(Row.class).list().stream()
+                .collect(Collectors.toMap(Row::productId, r -> new StockLevels(r.available(), r.reserved(), r.sold())));
+    }
+
     private int sum(UUID productId, String status) {
         return jdbc.sql("SELECT COALESCE(SUM(quantity), 0) FROM reservation WHERE product_id = :p AND status = :s")
                 .param("p", productId).param("s", status).query(Integer.class).single();
     }
 
-    private void record(UUID productId, String kind, int delta, int availableAfter, UUID orderId, String reason) {
+    private void record(UUID productId, String kind, int delta, int availableAfter, UUID orderId, String reason,
+            StockActor actor) {
         jdbc.sql("""
-                        INSERT INTO stock_movement (product_id, kind, delta, available_after, order_id, reason)
-                        VALUES (:p, :kind, :delta, :after, :order, :reason)
+                        INSERT INTO stock_movement (product_id, kind, delta, available_after, order_id, reason, actor)
+                        VALUES (:p, :kind, :delta, :after, :order, :reason, :actor)
                         """)
                 .param("p", productId).param("kind", kind).param("delta", delta).param("after", availableAfter)
-                .param("order", orderId).param("reason", reason).update();
+                .param("order", orderId).param("reason", reason).param("actor", actor == null ? null : actor.name())
+                .update();
     }
 
     /**

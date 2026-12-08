@@ -137,4 +137,19 @@ class StockLedgerTest extends IntegrationTestBase {
                 .header("Idempotency-Key", "k7").body(Map.of("delta", 1, "reason", "x")).retrieve().toBodilessEntity();
         assertThat(noToken.getStatusCode().value()).isEqualTo(401);
     }
+
+    @Test
+    void adjustmentsRecordTheOperator() {
+        var coffee = CATALOG.add("Café 500 g", 4590);
+        setStock(coffee.id(), 5);
+        checkout(coffee.id(), 1);
+        assertThat(adjust(coffee.id(), "k8", Map.of("delta", 2, "reason", "found")).getStatusCode().value()).isEqualTo(201);
+
+        var movements = view(coffee.id()).get("movements");
+        assertThat(movement(movements.get(0))).isEqualTo("ADJUSTED 2 6");
+        assertThat(movements.get(0).get("actor").asText()).isEqualTo("OPERATOR");
+        assertThat(movements.get(1).get("kind").asText()).isEqualTo("RESERVED");
+        assertThat(movements.get(1).has("actor")).isFalse();
+        assertThat(movements.get(2).get("actor").asText()).isEqualTo("OPERATOR");
+    }
 }

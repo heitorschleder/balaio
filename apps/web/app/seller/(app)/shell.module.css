@@ -84,9 +84,23 @@
   padding: var(--space-5) var(--space-4) var(--space-8);
 }
 
+.nav :global(.tr-nav-item) {
+  white-space: nowrap;
+}
+
 @media (max-width: 599px) {
   .who {
     display: none;
+  }
+
+  /* Four sections on one line: tighter items, and a sideways scroll rather than a wrapped label. */
+  .nav ul {
+    gap: 0;
+    overflow-x: auto;
+  }
+
+  .nav :global(.tr-nav-item) {
+    padding: var(--space-1) var(--space-2);
   }
 }
 

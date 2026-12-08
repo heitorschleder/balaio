@@ -110,6 +110,7 @@ answers 503, and the backlog drains when it comes back.
 - [ADR 0014](docs/adr/0014-prosa-widget-on-the-storefront.md): Prosa's support chat on the shop pages, behind `PROSA_WIDGET_URL`
 - [ADR 0015](docs/adr/0015-seller-orders.md): sellers see their orders: catalog keys checked by orders, shipment state joined in the web app
 - [ADR 0016](docs/adr/0016-invoices-from-talao.md): invoices from Talão, issued by a consumer in orders, one per seller package
+- [ADR 0018](docs/adr/0018-sellers-manage-stock.md): sellers manage their stock: ownership asked of the catalog with the seller's key, adjustments on the same ledger
 
 ### Web app
 
@@ -340,6 +341,9 @@ curl -s 'localhost:8420/search?q=leiteira'      # found within a second
 curl -s 'localhost:8420/products/<id>'          # public product page, read from Postgres
 curl -s localhost:8420/seller/products/summary -H "$KEY"   # {"active":…,"draft":…,"archived":…}
 curl -s localhost:8421/seller/orders -H "$KEY"             # orders holding this seller's products
+curl -s localhost:8421/seller/stock -H "$KEY"              # on hand, reserved and available per product
+curl -s -X POST localhost:8421/seller/stock/<id>/adjustments -H "$KEY" -H 'Idempotency-Key: delivery-1' \
+  -H 'Content-Type: application/json' -d '{"delta": 12, "reason": "delivery from supplier"}'
 ```
 
 Product photos. `GET /products/{id}` lists `images` (`url`, `alt`) in order, and each search hit has its
@@ -471,6 +475,10 @@ curl -s localhost:8421/admin/stock/$P -H "$A"   # available, reserved, sold and 
 A write-off larger than the available units answers `409 insufficient-stock`. `PUT /admin/stock/{id}`
 with `{"available": n}` sets the count outright, for a first load or a recount.
 
+Sellers adjust their own products the same way from the dashboard's Stock page, or with their
+`bk_test_` key on `/seller/stock` ([ADR 0018](docs/adr/0018-sellers-manage-stock.md)). The history marks
+each change made by hand as "by you" or "by a Balaio operator".
+
 ### API
 
 Catalog (`:8420`):
@@ -506,6 +514,10 @@ accounts yet).
 | `PUT /admin/stock/{productId}` | Operator: `{"available": n}` (first load or recount) |
 | `POST /admin/stock/{productId}/adjustments` | Operator, needs `Idempotency-Key`: `{"delta": ±n, "reason"}`; `409 insufficient-stock` |
 | `GET /admin/stock/{productId}` | Operator: available, reserved, sold, latest 50 movements |
+| `GET /seller/stock` | Seller: the seller's products (any status, from the catalog) with `onHand`, `reserved`, `available`, `sold`. `page`, `size` (1 to 100) |
+| `GET /seller/stock/summary` | Seller: `products`, `outOfStock` (active with none available), `unitsAvailable`, `unitsReserved` |
+| `GET /seller/stock/{productId}` | Seller: one product's levels and latest 50 movements (`actor` `SELLER` or `OPERATOR` on changes by hand); `404 not-found` for another seller's product |
+| `POST /seller/stock/{productId}/adjustments` | Seller, needs `Idempotency-Key` (scoped to the seller): `{"delta": ±n, "reason"}`; `409 insufficient-stock`, `404 not-found` for another seller's product |
 | `GET /seller/orders` | Seller (`Authorization: Bearer bk_test_...`, checked against the catalog and cached 60 s): orders holding the seller's products, newest first, with only the seller's lines and subtotal, and `refundedMinor` (of the whole order) after a refund. `status`, `page`, `size` (1 to 100). `503 catalog-unavailable` when the catalog cannot check the key |
 
 Shipping (`:8422`). Tracking codes and order ids are capabilities, like cart ids.

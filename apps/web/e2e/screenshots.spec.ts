@@ -114,6 +114,35 @@ test("seller order screens", async ({ page, request }) => {
   await capture(page, "16-seller-orders");
 });
 
+test("seller stock screens", async ({ page, request }) => {
+  const seller = await createSeller(request, "Casa do Barro (sample)");
+  await signInAsSeller(page, seller);
+  await page.goto("/seller/stock");
+  await capture(page, "19-seller-stock-empty");
+  const jar = await createProduct(request, seller, { title: "Moringa de barro 2 L", priceMinor: 8990, stock: 12 });
+  await createProduct(request, seller, { title: "Caneca esmaltada", priceMinor: 3490, stock: 0 });
+  await createProduct(request, seller, { title: "Travessa de cerâmica", priceMinor: 12900, stock: 4 });
+  await placeOrder(page, jar, 2);
+  await page.goto("/seller/stock");
+  await capture(page, "20-seller-stock");
+  await page.goto(`/seller/stock/${jar}`);
+  await page.getByLabel("Units").fill("6");
+  await page.getByLabel("Reason").fill("Delivery from the pottery");
+  await page.getByRole("button", { name: "Save change" }).click();
+  await expect(page.getByText("Received 6 units.", { exact: false })).toBeVisible();
+  await page.getByText("Write off").click();
+  await page.getByLabel("Units").fill("1");
+  await page.getByLabel("Reason").fill("Cracked glaze");
+  await page.getByRole("button", { name: "Save change" }).click();
+  await expect(page.getByText("Wrote off 1 unit.", { exact: false })).toBeVisible();
+  await capture(page, "21-seller-stock-product");
+  await page.getByText("Write off").click();
+  await page.getByLabel("Units").fill("0");
+  await page.getByRole("button", { name: "Save change" }).click();
+  await expect(page.getByText("Check the highlighted fields.")).toBeVisible();
+  await capture(page, "22-seller-stock-errors");
+});
+
 test("checkout CPF screen", async ({ page, request }) => {
   const seller = await createSeller(request);
   const product = await createProduct(request, seller, { title: "Coador de pano", priceMinor: 1990 });

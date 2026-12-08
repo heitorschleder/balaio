@@ -58,6 +58,19 @@ async function adjust(productId: string, previous: AdjustState, form: FormData):
     return { status: "done", message: `${what} ${data.available} available now.`, key: newAdjustmentKey(), errors: {}, values: {} };
   } catch (error) {
     if (!(error instanceof ApiError)) throw error;
+    if (error.type === "idempotency-conflict") {
+      // This key already carried a different change: an earlier submit went through but its answer was lost.
+      // Show the history as it is now and give the form a fresh key, or every later submit would fail the same way.
+      revalidatePath(`/seller/stock/${productId}`);
+      revalidatePath("/seller/stock");
+      return {
+        status: "error",
+        message: "Your previous change may already be saved. Check the history before trying again.",
+        key: newAdjustmentKey(),
+        errors: {},
+        values,
+      };
+    }
     return { status: "error", message: message(error), key: previous.key, errors: {}, values };
   }
 }

@@ -61,6 +61,17 @@ describe("adjustStock", () => {
     expect(result.values).toEqual({ direction: "write-off", quantity: "20", reason: "Damaged" });
   });
 
+  it("after a lost answer and an edited resubmit, says the first change may be saved and frees the form", async () => {
+    sellerApi.mockRejectedValue(new ApiError(409, "idempotency-conflict", "key reused with a different request"));
+
+    const result = await adjustStock(ID, IDLE, form({ direction: "receive", quantity: "6", reason: "Delivery" }));
+
+    expect(result.status).toBe("error");
+    expect(result.message).toBe("Your previous change may already be saved. Check the history before trying again.");
+    expect(result.key).not.toBe("stock-first");
+    expect(revalidatePath).toHaveBeenCalledWith(`/seller/stock/${ID}`);
+  });
+
   it("never calls the API with an invalid form", async () => {
     const result = await adjustStock(ID, IDLE, form({ direction: "receive", quantity: "0", reason: "" }));
 

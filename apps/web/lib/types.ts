@@ -258,3 +258,31 @@ export interface SellerOrderPage {
   page: number;
   size: number;
 }
+
+/** A buyer account as the orders service returns it (ADR 0019). */
+export interface BuyerProfile {
+  id: string;
+  name: string;
+  email: string;
+  /** The CPF and address of the buyer's newest order; null before the first order or right after sign-in. */
+  checkoutDefaults: { taxId?: string; shippingAddress?: ShippingAddress } | null;
+}
+
+export interface BuyerSession {
+  token: string;
+  supportPass: string;
+  expiresAt: string;
+  buyer: BuyerProfile;
+}
+
+/** One row of "My orders". */
+export interface BuyerOrderSummary {
+  id: string;
+  status: OrderStatus;
+  totalMinor: number;
+  refundedMinor?: number;
+  currency: string;
+  createdAt: string;
+  itemCount: number;
+  firstItemTitle?: string;
+}

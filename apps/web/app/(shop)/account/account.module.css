@@ -1,0 +1,29 @@
+.panel {
+  max-width: 420px;
+  margin: var(--space-4) auto 0;
+  padding: var(--space-6);
+  border: var(--border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+
+.intro {
+  margin: var(--space-2) 0 var(--space-5);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.notice {
+  margin-bottom: var(--space-4);
+}
+
+.footer {
+  margin-top: var(--space-5);
+  font-size: var(--text-sm);
+}
+
+@media (max-width: 520px) {
+  .panel {
+    padding: var(--space-4);
+  }
+}

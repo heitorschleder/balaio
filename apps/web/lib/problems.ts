@@ -24,6 +24,9 @@ const MESSAGES: Record<string, string> = {
   "version-mismatch":
     "This product changed since you opened it. Reload to see the current values, then reapply your change.",
   "not-found": "This item does not exist.",
+  "invalid-credentials": "Email or password is wrong.",
+  "email-taken": "An account with this email already exists. Sign in instead.",
+  unauthenticated: "Your sign-in ended. Sign in again.",
   unavailable: "The service cannot be reached. Check that it is running, then try again.",
 };
 

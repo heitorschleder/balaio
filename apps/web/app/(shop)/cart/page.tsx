@@ -3,7 +3,9 @@ import { EmptyState, Notice, PageHeader } from "@heitorschleder/trama";
 import { ShoppingCart } from "lucide-react";
 import { CheckoutSteps } from "@/components/CheckoutSteps";
 import type { CartState } from "@/lib/cart";
+import { currentBuyer } from "@/lib/buyer-session";
 import { currentCart } from "@/lib/cart-cookie";
+import { checkoutFieldsFor } from "@/lib/checkout-defaults";
 import { ApiError } from "@/lib/http";
 import { formatMinor } from "@/lib/money";
 import { problemMessage } from "@/lib/problems";
@@ -50,6 +52,10 @@ export default async function CartPage() {
   }
 
   const { cart } = state;
+  // Pre-fill for a signed-in buyer. If the orders service cannot say who it is, the form starts empty and the
+  // checkout itself decides (a session that ended is refused there, never turned into a guest order).
+  const buyer = await currentBuyer().catch(() => ({ kind: "guest" }) as const);
+  const profile = buyer.kind === "signed-in" ? buyer.buyer : null;
   const blocked = cart.items.some((line) => !line.available);
   const units = cart.items.reduce((sum, line) => sum + line.quantity, 0);
 
@@ -116,7 +122,7 @@ export default async function CartPage() {
             </tfoot>
           </table>
         </div>
-        <CheckoutForm blocked={blocked} />
+        <CheckoutForm blocked={blocked} initial={checkoutFieldsFor(profile)} account={profile && { email: profile.email }} />
       </div>
     </>
   );

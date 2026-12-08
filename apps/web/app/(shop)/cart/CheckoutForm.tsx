@@ -1,12 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState } from "react";
 import { Notice, SubmitButton } from "@heitorschleder/trama";
 import { STATES } from "@/lib/address";
 import { checkout, type CheckoutField, type CheckoutState } from "./actions";
 import styles from "./cart.module.css";
 
-const INITIAL: CheckoutState = { error: null, fields: {} };
 
 type TextField = {
   name: CheckoutField;
@@ -17,12 +17,25 @@ type TextField = {
   inputMode?: "numeric";
   type?: "email";
   hint?: string;
+  readOnly?: boolean;
 };
 
-export function CheckoutForm({ blocked }: { blocked: boolean }) {
-  const [state, action] = useActionState(checkout, INITIAL);
+/**
+ * `initial` pre-fills the form for a signed-in buyer (ADR 0019); `account` is that buyer, whose email the order
+ * takes, so the field is read-only. Guests get an empty form and a way to sign in first.
+ */
+export function CheckoutForm({
+  blocked,
+  initial,
+  account,
+}: {
+  blocked: boolean;
+  initial: CheckoutState["fields"];
+  account: { email: string } | null;
+}) {
+  const [state, action] = useActionState(checkout, { error: null, fields: initial });
 
-  const input = ({ name, label, maxLength, autoComplete, required = true, inputMode, type, hint }: TextField) => (
+  const input = ({ name, label, maxLength, autoComplete, required = true, inputMode, type, hint, readOnly }: TextField) => (
     <div className="tr-field">
       <label htmlFor={name} className="tr-field__label">
         {label}
@@ -36,6 +49,7 @@ export function CheckoutForm({ blocked }: { blocked: boolean }) {
         required={required}
         maxLength={maxLength}
         defaultValue={state.fields[name] ?? ""}
+        readOnly={readOnly}
         className="tr-input"
         aria-describedby={hint ? `${name}-hint` : undefined}
       />
@@ -51,9 +65,25 @@ export function CheckoutForm({ blocked }: { blocked: boolean }) {
     <form action={action} className={styles.checkout} aria-labelledby="checkout-title">
       <h2 id="checkout-title">Checkout</h2>
       <p className="tr-muted">Placing the order holds the items for 15 minutes while you pay.</p>
+      {!account && (
+        <p className="tr-muted">
+          Have an account? <Link href="/account/sign-in?next=/cart">Sign in</Link> to fill in your details and find the order in My
+          orders. You can also check out as a guest.
+        </p>
+      )}
       <div key={state.revision ?? 0} className={styles.checkoutFields}>
         {input({ name: "name", label: "Full name", maxLength: 120, autoComplete: "name" })}
-        {input({ name: "email", label: "Email", maxLength: 254, autoComplete: "email", type: "email" })}
+        {account
+          ? input({
+              name: "email",
+              label: "Email",
+              maxLength: 254,
+              autoComplete: "email",
+              type: "email",
+              readOnly: true,
+              hint: "Your account's email. The order appears in My orders.",
+            })
+          : input({ name: "email", label: "Email", maxLength: 254, autoComplete: "email", type: "email" })}
         {input({ name: "taxId", label: "CPF", maxLength: 14, autoComplete: "off", inputMode: "numeric", hint: "Goes on the invoice." })}
         <fieldset className={styles.address}>
           <legend className={styles.legend}>Delivery address</legend>

@@ -6,6 +6,12 @@ vi.mock("@/lib/cart-cookie", () => ({
   forgetCart: () => forgetCart(),
   rememberCart: async () => undefined,
 }));
+let buyerToken: string | null = null;
+const endBuyerSession = vi.fn(async () => undefined);
+vi.mock("@/lib/buyer-session", () => ({
+  readBuyerToken: async () => buyerToken,
+  endBuyerSession: () => endBuyerSession(),
+}));
 const ordersCheckout = vi.fn<(...args: unknown[]) => Promise<{ id: string }>>(async () => ({ id: "o1" }));
 vi.mock("@/lib/orders", () => ({ checkout: (...args: unknown[]) => ordersCheckout(...args) }));
 vi.mock("next/cache", () => ({ revalidatePath: () => undefined }));
@@ -59,6 +65,7 @@ describe("checkout", () => {
         city: "Curitiba",
         state: "PR",
       },
+      undefined,
     );
   });
 
@@ -83,5 +90,33 @@ describe("checkout", () => {
     const state = await checkout(EMPTY, filled({ taxId: "" }));
     expect(state.error).toBe("Check the CPF: it has 11 digits and they must match.");
     expect(ordersCheckout).not.toHaveBeenCalled();
+  });
+
+  it("checks out as the signed-in buyer when there is a buyer session", async () => {
+    ordersCheckout.mockClear();
+    buyerToken = "bs_token";
+    try {
+      await expect(checkout(EMPTY, filled())).rejects.toThrow("REDIRECT /orders/o1");
+      expect(ordersCheckout.mock.calls[0]?.[3]).toBe("bs_token");
+    } finally {
+      buyerToken = null;
+    }
+  });
+
+  it("does not place a guest order when the buyer's session ended: it signs out and says so", async () => {
+    const { ApiError } = await import("@/lib/http");
+    ordersCheckout.mockClear();
+    ordersCheckout.mockRejectedValueOnce(new ApiError(401, "unauthenticated", "sign in again"));
+    endBuyerSession.mockClear();
+    buyerToken = "bs_ended";
+    try {
+      const result = await checkout(EMPTY, filled());
+      expect(result.error).toBe("Your sign-in ended, so the order was not placed. Sign in again, or place it as a guest.");
+      expect(result.fields.email).toBe("ana@example.com");
+      expect(endBuyerSession).toHaveBeenCalledOnce();
+      expect(ordersCheckout).toHaveBeenCalledOnce();
+    } finally {
+      buyerToken = null;
+    }
   });
 });

@@ -28,16 +28,21 @@ export async function removeItem(cartId: string, productId: string): Promise<Car
     .data;
 }
 
-/** Repeating a checkout returns the order the cart already became. `taxId` is the buyer's CPF, for the invoice. */
+/**
+ * Repeating a checkout returns the order the cart already became. `taxId` is the buyer's CPF, for the invoice.
+ * With `buyerToken` the order belongs to that signed-in buyer and takes their account's email (ADR 0019).
+ */
 export async function checkout(
   cartId: string,
   buyer: { name: string; email: string; taxId?: string },
   shippingAddress: ShippingAddress,
+  buyerToken?: string,
 ): Promise<OrderView> {
   return (
     await serviceFetch<OrderView>("orders", `/carts/${path(cartId)}/checkout`, {
       method: "POST",
       body: { buyer, shippingAddress },
+      bearer: buyerToken,
     })
   ).data;
 }

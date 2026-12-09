@@ -50,6 +50,22 @@ public class OrdersException extends RuntimeException {
         return new OrdersException("unauthenticated", HttpStatus.UNAUTHORIZED, detail);
     }
 
+    public static OrdersException emailTaken() {
+        return new OrdersException("email-taken", HttpStatus.CONFLICT,
+                "an account with this email already exists; sign in instead");
+    }
+
+    public static OrdersException invalidCredentials() {
+        return new OrdersException("invalid-credentials", HttpStatus.UNAUTHORIZED, "email or password is wrong");
+    }
+
+    public static OrdersException tooManyAttempts(java.time.Duration remaining) {
+        long seconds = Math.max(1, (remaining.toMillis() + 999) / 1000);
+        return new OrdersException("too-many-attempts", HttpStatus.TOO_MANY_REQUESTS,
+                "too many failed sign-ins for this email; try again in " + ((seconds + 59) / 60) + " minutes",
+                (int) seconds);
+    }
+
     public static OrdersException catalogUnavailable() {
         return new OrdersException("catalog-unavailable", HttpStatus.SERVICE_UNAVAILABLE,
                 "the catalog is not answering; try again in a few seconds", 5);

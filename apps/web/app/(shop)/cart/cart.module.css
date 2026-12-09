@@ -144,3 +144,9 @@
     border: none;
   }
 }
+
+/* The signed-in buyer's email: the order takes the account's, so it is shown but cannot be edited. */
+.checkout input[readonly] {
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+}

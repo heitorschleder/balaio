@@ -111,6 +111,7 @@ answers 503, and the backlog drains when it comes back.
 - [ADR 0015](docs/adr/0015-seller-orders.md): sellers see their orders: catalog keys checked by orders, shipment state joined in the web app
 - [ADR 0016](docs/adr/0016-invoices-from-talao.md): invoices from Talão, issued by a consumer in orders, one per seller package
 - [ADR 0018](docs/adr/0018-sellers-manage-stock.md): sellers manage their stock: ownership asked of the catalog with the seller's key, adjustments on the same ledger
+- [ADR 0019](docs/adr/0019-buyer-accounts.md): buyer accounts in orders, "My orders", checkout pre-fill and a support pass for Prosa
 
 ### Web app
 
@@ -123,6 +124,15 @@ requires and the shipment copies. The pay form keeps an
 Idempotency-Key minted on the server, so a double click charges once, and a declined card gives the
 form a new key for the next card. A seller's save sends `If-Match` with the version
 the page loaded, so an edit made meanwhile in another tab is reported instead of overwritten.
+
+Buyers can create an account (email and password, sandbox, not verified) and sign in from the header
+(ADR 0019). Signed in, the checkout starts with their name and email and the CPF and address of their
+last order, the order goes to "My orders" (date, items, total, status, a link to the order page and
+its tracking), and the email is the account's. Guest checkout works as before. The session token stays in an
+httpOnly cookie. When the Prosa widget is on, the page also carries the session's read-only support
+pass, so the support chat can answer "where is my order?" without asking for the order number.
+
+![My orders at 1440 px](docs/screenshots/e5/43-my-orders-1440.png)
 
 Once paid, the order page shows the delivery address and one tracking card per seller package: status,
 tracking code, history and, while the package is on its way, the latest sandbox GPS point. The browser
@@ -500,8 +510,8 @@ Catalog (`:8420`):
 | `PUT /seller/products/{id}` | seller | Needs `If-Match`; the SKU cannot change; omitting `status` keeps it |
 | `POST /admin/sellers` | operator | 404 when no operator token is configured |
 
-Orders (`:8421`). Cart and order ids are unguessable UUIDs; whoever holds one can use it (no shopper
-accounts yet).
+Orders (`:8421`). Cart and order ids are unguessable UUIDs; whoever holds one can use it. Buyer accounts
+(ADR 0019) add `bs_` session tokens and read-only `sp_` support passes.
 
 | Method and path | What |
 |---|---|
@@ -509,7 +519,7 @@ accounts yet).
 | `GET /carts/{id}` | Items with current catalog prices; a product no longer for sale shows `available: false` |
 | `PUT /carts/{id}/items/{productId}` | `{"quantity": 1..10}` sets the quantity; up to 30 products |
 | `DELETE /carts/{id}/items/{productId}` | |
-| `POST /carts/{id}/checkout` | `{"buyer": {"name", "email", "taxId"?}, "shippingAddress": {"recipient"?, "street", "number", "complement"?, "district", "city", "state" (UF), "postalCode" (CEP)}}`; `409 out-of-stock` names what is short and reserves nothing. `taxId` is the buyer's CPF for the invoice, with or without dots and dash; wrong check digits give `422 validation` |
+| `POST /carts/{id}/checkout` | `{"buyer": {"name", "email", "taxId"?}, "shippingAddress": {"recipient"?, "street", "number", "complement"?, "district", "city", "state" (UF), "postalCode" (CEP)}}`; `409 out-of-stock` names what is short and reserves nothing. `taxId` is the buyer's CPF for the invoice, with or without dots and dash; wrong check digits give `422 validation`. With `Authorization: Bearer bs_...` the order belongs to that buyer and takes the account's email; an ended session is `401` and places nothing |
 | `GET /orders/{id}` | Status (`AWAITING_PAYMENT`, `PAYMENT_PENDING`, `CONFIRMED`, `CANCELLED`, `REFUNDED`), shipping address, lines at checkout prices, current payment, `expiresAt` while unpaid, `refundedMinor` once Vintém refunded part or all of it. With `TALAO_URL` set, a confirmed or refunded order has `invoices`: per seller `status` (`PENDING`, `AUTHORIZED`, `REJECTED`, `FAILED`, `SKIPPED`, and after a refund `CANCELLED` or `RETURN_REQUIRED`), `series`, `number` and `accessKey` once numbered, `reason` otherwise. An order without a CPF is `SKIPPED` (`NO_TAX_ID`) from the start |
 | `GET /orders/{id}/invoices/{sellerId}/xml` | With `TALAO_URL` set: the invoice's XML from Talão; `404 invoice-not-found` when that seller has no numbered invoice on the order, `503 talao-unavailable` |
 | `POST /orders/{id}/payments` | Needs `Idempotency-Key`. `{"method": "PIX"}` or `{"method": "CARD", "card": {...}}`. 200 paid, 202 pending, 402 declined, 409 when the order or this payment ended unpaid or the order was refunded (`order-refunded`), 503 retry with the same key |
@@ -523,6 +533,12 @@ accounts yet).
 | `GET /seller/stock/{productId}` | Seller: one product's levels and latest 50 movements (`actor` `SELLER` or `OPERATOR` on changes by hand); `404 not-found` for another seller's product |
 | `POST /seller/stock/{productId}/adjustments` | Seller, needs `Idempotency-Key` (scoped to the seller): `{"delta": ±n, "reason"}`; `409 insufficient-stock`, `404 not-found` for another seller's product |
 | `GET /seller/orders` | Seller (`Authorization: Bearer bk_test_...`, checked against the catalog and cached 60 s): orders holding the seller's products, newest first, with only the seller's lines and subtotal, and `refundedMinor` (of the whole order) after a refund. `status`, `page`, `size` (1 to 100). `503 catalog-unavailable` when the catalog cannot check the key |
+| `POST /buyers` | New account `{"name", "email", "password"}` (10 to 128 characters); signs in. `201` with `token` (`bs_`), `supportPass` (`sp_`), `expiresAt`, `buyer`; `409 email-taken` |
+| `POST /buyers/sessions` | Sign in `{"email", "password"}`. `401 invalid-credentials` for an unknown email or a wrong password alike; five in a row lock the email for 15 min (`429 too-many-attempts`, `Retry-After`) |
+| `DELETE /buyers/sessions/current` | Buyer (`Bearer bs_...`): sign out; the support pass ends too |
+| `GET /buyers/me` | Buyer: name, email and `checkoutDefaults` (CPF and address of the newest order, or null) |
+| `GET /buyers/me/orders` | Buyer: their orders, newest first, `limit` 1 to 50 (default 20) |
+| `GET /support/orders` | Support pass (`Bearer sp_...`): the buyer's name and their 5 newest orders as `GET /orders/{id}` shows them. Used by Prosa's widget |
 
 Shipping (`:8422`). Tracking codes and order ids are capabilities, like cart ids.
 
@@ -576,6 +592,11 @@ cancelled order alone, a refunded order refusing payment and cancellation, packa
 flagged (also when the courier picks up just before), the cancelled package's units back on sale once,
 invoices cancelled in Talão, past its window, already cancelled there, or Talão down, and redeliveries
 of every event changing nothing.
+Buyer accounts: an unknown email and a wrong password answering alike, emails matched whatever their case,
+five failures locking an email (also one without an account) until the lock ends, sign-out and expiry
+ending a session, a checkout with an ended or forged session refused with the cart left open, the
+account's email winning over the form's, orders listed per buyer and never another's, checkout defaults
+from the newest order, and the support pass reading only its buyer's 5 newest orders until sign-out.
 For shipping: redelivered and malformed events, eight couriers claiming
 one package (one wins), resent and out-of-order GPS batches, the public view hiding the address, and
 the WebSocket feed from snapshot to the close after delivery.
@@ -607,6 +628,9 @@ skipped with a reason. The support chat test (`e2e/prosa-widget.spec.ts`) runs o
 `PROSA_WIDGET_URL` unset it checks the storefront has no widget; with the same value set for the test
 and the web container, it serves a stand-in script and checks the widget loads once across shop pages,
 is gone in the seller dashboard, and that the shop works when the script does not load.
+The buyer account test signs up, checks out with name and email filled in, finds the order in My orders,
+signs out, is refused a wrong password, and signs in from the cart to find the last CPF and address
+filled in.
 The invoice test (`e2e/order-invoice.spec.ts`) needs Talão and Vintém and runs with `E2E_TALAO=1`
 (Balaio started with `TALAO_URL` as above): a sample seller's sale shows an authorized invoice whose
 XML downloads, named after its access key, and a new seller's sale shows why it has none. Every

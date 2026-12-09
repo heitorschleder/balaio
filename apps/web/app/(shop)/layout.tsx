@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
-import { Icon, SandboxTag } from "@heitorschleder/trama";
-import { ShoppingCart, Store } from "lucide-react";
+import { Avatar, Icon, SandboxTag } from "@heitorschleder/trama";
+import { LogIn, ShoppingCart, Store, UserRound } from "lucide-react";
 import { BalaioMark } from "@/components/BalaioMark";
+import { currentBuyer, readSupportPass, type BuyerState } from "@/lib/buyer-session";
 import { currentCart } from "@/lib/cart-cookie";
 import { widgetScriptUrl } from "@/lib/prosa-widget";
 import { SANDBOX_DESCRIPTION } from "@/lib/sandbox";
@@ -21,10 +22,25 @@ async function cartUnits(): Promise<number | null> {
   }
 }
 
+/** The header shows the buyer even when the orders service is down; it then falls back to "Sign in". */
+async function headerBuyer(): Promise<BuyerState> {
+  try {
+    return await currentBuyer();
+  } catch {
+    return { kind: "guest" };
+  }
+}
+
+function firstName(name: string): string {
+  return name.trim().split(/\s+/)[0] ?? name;
+}
+
 export default async function ShopLayout({ children }: { children: ReactNode }) {
-  const units = await cartUnits();
+  const [units, buyer] = await Promise.all([cartUnits(), headerBuyer()]);
   // Read on each request (the layout is dynamic: it reads the cart cookie), never baked into the build.
   const widgetSrc = widgetScriptUrl(process.env.PROSA_WIDGET_URL);
+  // Prosa's widget reads this to look up the signed-in buyer's orders (ADR 0019 here, ADR 0013 in Prosa).
+  const buyerPass = widgetSrc && buyer.kind === "signed-in" ? await readSupportPass() : null;
   const itemsText = units === 1 ? "1 item" : `${units} items`;
   return (
     <div className={styles.shell}>
@@ -53,6 +69,22 @@ export default async function ShopLayout({ children }: { children: ReactNode }) 
               </span>
               <span className={styles.navLabel}>Cart</span>
             </Link>
+            {buyer.kind === "signed-in" ? (
+              <Link href="/account/orders" className={styles.navLink} aria-label={`My orders, signed in as ${buyer.buyer.name}`}>
+                <Avatar name={buyer.buyer.name} size="sm" decorative />
+                <span className={styles.navLabel}>{firstName(buyer.buyer.name)}</span>
+              </Link>
+            ) : buyer.kind === "unknown" ? (
+              <Link href="/account/orders" className={styles.navLink}>
+                <Icon icon={UserRound} size="lg" />
+                <span className={styles.navLabel}>My orders</span>
+              </Link>
+            ) : (
+              <Link href="/account/sign-in" className={styles.navLink}>
+                <Icon icon={LogIn} size="lg" />
+                <span className={styles.navLabel}>Sign in</span>
+              </Link>
+            )}
             {/* A full page load, not a client navigation: the support chat Prosa adds to the page is
                 for shoppers and must not follow the seller into the dashboard (ADR 0014). */}
             <a href="/seller" className={styles.navLink}>
@@ -63,6 +95,7 @@ export default async function ShopLayout({ children }: { children: ReactNode }) 
         </div>
       </header>
       <main className={widgetSrc ? `${styles.content} ${styles.contentWithChat}` : styles.content}>{children}</main>
+      {buyerPass ? <meta name="prosa-buyer-pass" content={buyerPass} /> : null}
       {widgetSrc ? <ProsaWidget src={widgetSrc} /> : null}
     </div>
   );

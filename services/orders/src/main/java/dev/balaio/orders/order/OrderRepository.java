@@ -23,13 +23,14 @@ public class OrderRepository {
         this.jdbc = jdbc;
     }
 
-    public void insert(Order order, ShippingAddress address, List<Line> lines) {
+    /** @param buyerId the signed-in buyer's account, null for a guest */
+    public void insert(Order order, ShippingAddress address, List<Line> lines, UUID buyerId) {
         jdbc.sql("""
                         INSERT INTO customer_order (id, cart_id, status, buyer_name, buyer_email, buyer_tax_id, total_minor, currency, expires_at,
                             ship_recipient, ship_street, ship_number, ship_complement, ship_district, ship_city, ship_state,
-                            ship_postal_code)
+                            ship_postal_code, buyer_id)
                         VALUES (:id, :cart, :status, :name, :email, :taxId, :total, :currency, :expires,
-                            :recipient, :street, :number, :complement, :district, :city, :state, :postalCode)
+                            :recipient, :street, :number, :complement, :district, :city, :state, :postalCode, :buyerId)
                         """)
                 .param("recipient", address.recipient()).param("street", address.street())
                 .param("number", address.number()).param("complement", address.complement())
@@ -38,7 +39,7 @@ public class OrderRepository {
                 .param("id", order.id()).param("cart", order.cartId()).param("status", order.status().name())
                 .param("name", order.buyerName()).param("email", order.buyerEmail()).param("taxId", order.buyerTaxId())
                 .param("total", order.totalMinor()).param("currency", order.currency())
-                .param("expires", java.sql.Timestamp.from(order.expiresAt()))
+                .param("expires", java.sql.Timestamp.from(order.expiresAt())).param("buyerId", buyerId)
                 .update();
         for (Line line : lines) {
             jdbc.sql("""

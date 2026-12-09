@@ -50,6 +50,13 @@ orders:
   talao:
     # Talão, the invoice sandbox. Empty turns invoicing off: no consumer, no invoices on orders.
     url: ${TALAO_URL:}
+  buyers:
+    # How long a buyer stays signed in (ADR 0019).
+    session-ttl: ${ORDERS_BUYER_SESSION_TTL:7d}
+    # Failed sign-ins in a row that lock an email, and for how long.
+    max-failed-sign-ins: 5
+    lockout: 15m
+    bcrypt-strength: 10
   reconciler:
     enabled: true
     delay: 2s

@@ -5,7 +5,9 @@ import { redirect } from "next/navigation";
 import { done, failed, formText, fromError, type ActionResult } from "@/lib/action-result";
 import { ADDRESS_FIELDS, parseAddress } from "@/lib/address";
 import { MAX_QUANTITY, quantityAfterAdding } from "@/lib/cart";
+import { endBuyerSession, readBuyerToken } from "@/lib/buyer-session";
 import { currentCart, rememberCart } from "@/lib/cart-cookie";
+import { ApiError } from "@/lib/http";
 import { normalizeCpf } from "@/lib/cpf";
 import * as orders from "@/lib/orders";
 
@@ -99,16 +101,24 @@ export async function checkout(previous: CheckoutState, form: FormData): Promise
   if (!address.ok) return refused(address.error);
 
   let orderId: string;
+  // Signed in: the order goes to the buyer's account (ADR 0019). A guest has no cookie and checks out as before.
+  const buyerToken = (await readBuyerToken()) ?? undefined;
   try {
     const state = await currentCart();
     if (state.kind === "checked-out") {
       orderId = state.orderId;
     } else if (state.kind === "open") {
-      orderId = (await orders.checkout(state.cart.id, { ...buyer, taxId }, address.address)).id;
+      orderId = (await orders.checkout(state.cart.id, { ...buyer, taxId }, address.address, buyerToken)).id;
     } else {
       return refused("Your cart is empty. Add a product before checking out.");
     }
   } catch (error) {
+    if (buyerToken && error instanceof ApiError && error.status === 401) {
+      // Never place the order as a guest behind the buyer's back: they sign in again, or check out as a guest.
+      await endBuyerSession();
+      revalidatePath("/", "layout");
+      return refused("Your sign-in ended, so the order was not placed. Sign in again, or place it as a guest.");
+    }
     const result = fromError(error);
     return refused(result.status === "error" ? result.message : null);
   }

@@ -452,6 +452,41 @@ Perguntas para treinar:
 - O que um estorno parcial muda? Só o valor mostrado. A Vintém estorna um valor, não itens, então não
   dá para saber qual pacote ou nota cancelar.
 
+## Contas de comprador
+
+Antes, o comprador não tinha conta: o id do carrinho num cookie e o link do pedido eram o único acesso
+(ADR 0019). Agora ele pode criar uma conta com e-mail e senha, e o checkout como convidado continua
+igual.
+
+- **Onde ficam.** No `orders`, que já guarda carrinhos, pedidos e os dados do comprador. Um serviço novo
+  seria mais um contêiner numa pilha que já precisou caber em 8 GB.
+- **Senha.** BCrypt (`spring-security-crypto`), como na carteira da Vintém. O e-mail é guardado sem
+  espaços e em minúsculas, e é único.
+- **Sessão.** Entrar cria uma linha em `buyer_session` com dois tokens aleatórios guardados como
+  sha256: `bs_…`, a sessão, e `sp_…`, o passe de suporte. Sair apaga a linha e os dois param juntos.
+- **Bloqueio.** Cinco senhas erradas seguidas travam o e-mail por 15 minutos, mesmo que nenhuma conta
+  tenha esse e-mail. E-mail desconhecido e senha errada dão a mesma resposta e o mesmo custo de
+  BCrypt, então o login não revela quem tem conta. O cadastro revela (`409 email-taken`), porque a
+  alternativa seria mandar e-mail de confirmação, e o sandbox não manda.
+- **Pedido da conta.** O checkout com `Bearer bs_…` grava `buyer_id` no pedido e usa o e-mail da conta.
+  Uma sessão vencida dá `401`: o pedido não vira de convidado escondido. Pedidos antigos de convidado
+  com o mesmo e-mail não entram em "Meus pedidos", porque ninguém provou que é dono do e-mail.
+- **Checkout preenchido.** O nome e o e-mail vêm da conta. O CPF e o endereço vêm do pedido mais novo,
+  sem copiar nada para a conta.
+- **Passe de suporte para o Prosa.** `GET /support/orders` com `Bearer sp_…` devolve os 5 pedidos mais
+  novos do comprador. A loja põe o passe numa `<meta name="prosa-buyer-pass">` só quando o widget está
+  ligado, e o Prosa usa o passe para responder "cadê meu pedido?" sem pedir número. Assim o Balaio
+  continua decidindo quem vê o quê, e nenhum segredo é compartilhado entre os dois.
+
+Perguntas para treinar:
+
+- Por que o login não diz "e-mail não encontrado"? Porque isso deixaria qualquer um descobrir quem tem
+  conta. O bloqueio também conta e-mails sem conta, pelo mesmo motivo.
+- O que o bloqueio por e-mail não pega? Uma senha comum testada em muitos e-mails. Isso pede limite por
+  IP na borda (o Comporta serve), porque o `orders` só vê o IP do app web.
+- Qualquer script da página lê o passe de suporte. Por que isso é aceitável? Ele só lê os pedidos que o
+  próprio comprador já vê pelos links, não muda nada e acaba quando ele sai.
+
 ## O app do entregador
 
 `apps/courier` é um app React Native com Expo (SDK 58) e Expo Router. O mesmo código roda em iOS,

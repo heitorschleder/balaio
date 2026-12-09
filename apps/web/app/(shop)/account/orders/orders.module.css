@@ -1,0 +1,25 @@
+/* Phones: the Items column folds under the date. */
+.narrow {
+  display: none;
+}
+
+@media (max-width: 599px) {
+  .wide {
+    display: none;
+  }
+
+  .narrow {
+    display: block;
+    margin-top: var(--space-1);
+    max-width: 160px;
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+  }
+
+  .narrowTotal {
+    margin-top: var(--space-1);
+    color: var(--color-text);
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--weight-medium);
+  }
+}

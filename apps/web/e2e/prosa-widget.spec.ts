@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { randomUUID } from "node:crypto";
 
 /**
  * The storefront embeds Prosa's widget when the web container has PROSA_WIDGET_URL (ADR 0014). Set the
@@ -28,6 +29,18 @@ async function standInWidget(page: Page): Promise<{ loads: () => number }> {
   return { loads: () => loads };
 }
 
+/** Signs a new buyer up through the storefront (ADR 0019). */
+async function signUpBuyer(page: Page): Promise<void> {
+  await page.goto("/account/sign-up");
+  await page.getByLabel("Full name").fill("Davi Prado");
+  await page.getByLabel("Email").fill(`buyer-${randomUUID().slice(0, 8)}@example.com`);
+  await page.getByLabel("Password").fill("correct horse battery");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page).toHaveURL(/\/account\/orders$/);
+}
+
+const BUYER_PASS = 'meta[name="prosa-buyer-pass"]';
+
 test.describe("without PROSA_WIDGET_URL", () => {
   test.skip(WIDGET_URL !== null, "the stack under test has PROSA_WIDGET_URL set");
 
@@ -36,6 +49,12 @@ test.describe("without PROSA_WIDGET_URL", () => {
     await expect(page.getByRole("link", { name: "Balaio" })).toBeVisible();
     await expect(page.locator('script[src*="widget"]')).toHaveCount(0);
     await expect(page.locator("[data-prosa-launcher]")).toHaveCount(0);
+  });
+
+  test("a signed-in buyer's support pass is not written into the page", async ({ page }) => {
+    await signUpBuyer(page);
+    await page.goto("/");
+    await expect(page.locator(BUYER_PASS)).toHaveCount(0);
   });
 });
 
@@ -78,5 +97,20 @@ test.describe("with PROSA_WIDGET_URL", () => {
     await expect(page.getByRole("button", { name: "Add to cart" })).toBeVisible();
     await expect(page.locator("[data-prosa-launcher]")).toHaveCount(0);
     expect(errors).toEqual([]);
+  });
+
+  test("a signed-in buyer's support pass is in the page for the widget, and gone after signing out", async ({ page }) => {
+    await standInWidget(page);
+    await page.goto("/");
+    await expect(page.locator(BUYER_PASS)).toHaveCount(0);
+
+    await signUpBuyer(page);
+    await page.goto("/");
+    await expect(page.locator(BUYER_PASS)).toHaveAttribute("content", /^sp_[A-Za-z0-9_-]{43}$/);
+
+    await page.goto("/account/orders");
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page).toHaveURL(/reason=signed-out/);
+    await expect(page.locator(BUYER_PASS)).toHaveCount(0);
   });
 });
